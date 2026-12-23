@@ -345,6 +345,47 @@
     '..kkkk..',
   ];
 
+  const KEY = [
+    '..kkk.......',
+    '.kyyykkkkkk.',
+    'kyykyyyyyyyk',
+    'kykkkyyyyyYk',
+    'kyykyykkykYk',
+    '.kYYYk.kYkYk',
+    '..kkk...k.k.',
+  ];
+  const LOCK = [
+    '...kkkkkk...',
+    '..kggggggk..',
+    '.kggkkkkggk.',
+    '.kgk....kgk.',
+    'kkkkkkkkkkkk',
+    'kywyyyyyyyyk',
+    'kyyyykkyyyYk',
+    'kyyyykkyyyYk',
+    'kyyyyykyyyYk',
+    'kYYYYYYYYYYk',
+    'kkkkkkkkkkkk',
+  ];
+  const SPRING = [
+    'kkkkkkkkkkkkkk',
+    'koooooooooooOk',
+    'kkkkkkkkkkkkkk',
+    '..kwwkkkkwwk..',
+    '...kkggggkk...',
+    '..kwwkkkkwwk..',
+    '...kkggggkk...',
+    '..kwwkkkkwwk..',
+  ];
+  const SWITCH = [
+    '...kkkkkkkkkk...',
+    '..krrrrrbbbbbk..',
+    '.krrwrrrbbwbbbk.',
+    '.kRRRRRRBBBBBBk.',
+    'kkkkkkkkkkkkkkkk',
+    'kggggggggggggggk',
+  ];
+
   const SCOOTER = [
     '.................kkk......',
     '................kGkkk.....',
@@ -437,6 +478,6 @@
   }
 
   window.Sprites = {
-    PALETTE, FRAME, characters, foods, coin: paint(COIN), scooter: paint(SCOOTER), paint,
+    PALETTE, FRAME, characters, foods, coin: paint(COIN), key: paint(KEY), lock: paint(LOCK), spring: paint(SPRING), switch: paint(SWITCH), scooter: paint(SCOOTER), paint,
   };
 })();

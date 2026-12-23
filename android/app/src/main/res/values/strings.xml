@@ -1,0 +1,7 @@
+<?xml version='1.0' encoding='utf-8'?>
+<resources>
+    <string name="app_name">식기 전에</string>
+    <string name="title_activity_main">식기 전에</string>
+    <string name="package_name">com.sikgijeone.game</string>
+    <string name="custom_url_scheme">com.sikgijeone.game</string>
+</resources>

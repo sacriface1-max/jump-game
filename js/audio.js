@@ -1,6 +1,6 @@
 /*
  * 효과음. 음원 파일 없이 Web Audio로 그때그때 만든다.
- * 계단을 오를 때마다 5음 음계 가락이 한 음씩 이어진다.
+ * 한 층 오를 때마다 5음 음계 가락이 한 음씩 이어진다.
  */
 (function () {
   const SCALE = [0, 2, 4, 7, 9, 12, 14, 16];
@@ -49,6 +49,16 @@
       tone(note(SCALE[TUNE[n % TUNE.length]] + (zone % 3) * 2), { len: 0.1, vol: 0.1 });
       tone(120, { type: 'triangle', len: 0.05, vol: 0.18, to: 70 });
     },
+    slide() { tone(1400, { type: 'triangle', len: 0.16, vol: 0.14, to: 700 }); },
+    spring() { tone(220, { len: 0.22, vol: 0.12, to: 880 }); },
+    key() { [12, 16, 19].forEach((s, i) => tone(note(s), { at: i * 0.05, len: 0.12, vol: 0.09 })); },
+    unlock() {
+      tone(180, { len: 0.06, vol: 0.14 });
+      tone(784, { at: 0.07, len: 0.18, vol: 0.11 });
+    },
+    toggle(sw) { tone(sw ? 330 : 494, { len: 0.09, vol: 0.13, to: sw ? 494 : 330 }); },
+    stuck() { [3, 0].forEach((s, i) => tone(note(s) / 2, { at: i * 0.14, len: 0.16, vol: 0.14 })); },
+    rewind() { tone(300, { type: 'triangle', len: 0.3, vol: 0.16, to: 700 }); },
     coin() {
       tone(1175, { len: 0.06, vol: 0.09 });
       tone(1568, { at: 0.06, len: 0.16, vol: 0.09 });

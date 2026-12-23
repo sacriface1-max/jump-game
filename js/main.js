@@ -3,14 +3,20 @@
   const { Core, Sprites, Render, Sound } = window;
   const $ = (id) => document.getElementById(id);
   const SAVE_KEY = 'sikgi-jeone/v1';
-  const TEACH_STEPS = 12; // 첫 판에서 버튼을 알려 주는 칸 수
+  const TIPS = {
+    first: '위를 먼저 보고 길을 고르세요',
+    ice: '얼음: 가던 쪽으로 한 층 더 갑니다',
+    key: '자물쇠: 열쇠를 먼저 주우세요',
+    switch: '스위치: 빨강과 파랑이 바뀝니다',
+    spring: '용수철: 곧장 두 층 위로 갑니다',
+  };
   const won = (coins) => `${(coins * Core.CONFIG.coinValue).toLocaleString('ko-KR')}원`;
 
   // ---- 저장 (이 브라우저에만 남는다) ----
-  const save = { best: 0, coins: 0, owned: ['rider'], pick: 'rider', muted: false, plays: 0 };
+  const save = { bestFloor: 0, coins: 0, owned: ['rider'], pick: 'rider', muted: false, plays: 0 };
   try {
     const old = JSON.parse(localStorage.getItem(SAVE_KEY) || '{}');
-    for (const key of ['best', 'coins', 'plays']) if (Number.isFinite(old[key])) save[key] = old[key];
+    for (const key of ['bestFloor', 'coins', 'plays']) if (Number.isFinite(old[key])) save[key] = old[key];
     if (Array.isArray(old.owned)) save.owned = [...new Set(['rider', ...old.owned])];
     if (save.owned.includes(old.pick)) save.pick = old.pick;
     save.muted = old.muted === true;
@@ -26,13 +32,27 @@
   let browsing = Math.max(0, Sprites.characters.findIndex((c) => c.id === save.pick));
   let endTimer = 0;
   let toastTimer = 0;
-  let teach = false;
 
   function newSeed() {
     return (Date.now() ^ (Math.random() * 0xffffffff)) >>> 0;
   }
   const screen = () => document.body.dataset.screen;
-  const show = (name) => { document.body.dataset.screen = name; };
+  const show = (name) => {
+    document.body.dataset.screen = name;
+    settle();
+  };
+  /** 캐릭터가 버튼이나 설명 상자 바로 위에 서도록 화면을 맞춘다 */
+  function settle() {
+    const now = screen();
+    if (now === 'title' || now === 'info') scene.setStand(0.6, true);
+    if (now !== 'play') return;
+    const top = $('pads').getBoundingClientRect().top;
+    scene.setStand(Math.max(0.5, Math.min(0.78, (top - 14) / window.innerHeight)), false);
+  }
+  function tip(text) {
+    $('tip').textContent = text;
+    settle();
+  }
 
   // ---- 첫 화면 ----
   function openTitle() {
@@ -40,7 +60,7 @@
     game = Core.createGame(newSeed());
     scene.reset();
     show('title');
-    $('best').textContent = `${save.best.toLocaleString('ko-KR')}칸`;
+    $('best').textContent = `${save.bestFloor.toLocaleString('ko-KR')}층`;
     renderPick();
   }
 
@@ -88,51 +108,64 @@
     game = Core.createGame(newSeed());
     scene.reset();
     scene.setCharacter(Sprites.characters.find((c) => c.id === save.pick), false);
-    teach = save.plays === 0;
     save.plays += 1;
     persist();
     $('toast').classList.remove('on');
     show('play');
+    tip(TIPS.first);
     shown = {};
     refreshHud();
   }
 
-  function press(action) {
+  function press(dir) {
     if (screen() !== 'play') return;
-    const before = Render.zoneIndex(game.steps);
-    react(Core.act(game, action));
-    const zone = Render.zoneIndex(game.steps);
+    const before = Render.zoneIndex(game.top);
+    react(Core.act(game, dir));
+    const zone = Render.zoneIndex(game.top);
     if (zone !== before && game.status === 'playing') toast(Render.ZONES[zone].name);
     refreshHud();
   }
 
+  /** 도착하는 순간에 낼 소리 */
+  function soundOf(e) {
+    if (e.type === 'land') {
+      return () => {
+        Sound.step(e.row, Render.zoneIndex(e.row));
+        if (e.cell === 'ice') Sound.slide();
+        if (e.cell === 'spring') Sound.spring();
+      };
+    }
+    if (e.type === 'switch') return () => Sound.toggle(e.sw);
+    return Sound[e.type];
+  }
+
   function react(events) {
     for (const e of events) {
-      scene.handle(e, game);
-      if (e.type === 'step') Sound.step(game.steps, Render.zoneIndex(game.steps));
-      if (e.type === 'coin') Sound.coin();
-      if (e.type === 'delivery') Sound.delivery();
+      scene.handle(e, game, soundOf(e));
+      if (e.type === 'section') tip(TIPS[e.intro] || '');
       if (e.type === 'fall' || e.type === 'cold') {
-        Sound[e.type]();
         if (navigator.vibrate) navigator.vibrate(e.type === 'fall' ? 80 : [30, 40, 30]);
         finish();
+      } else if (e.type === 'stuck') {
+        if (navigator.vibrate) navigator.vibrate(30);
       }
     }
+    if (events.length) refreshHud();
   }
 
   function finish() {
-    const record = game.steps > save.best;
-    save.best = Math.max(save.best, game.steps);
+    const record = game.top > save.bestFloor;
+    save.bestFloor = Math.max(save.bestFloor, game.top);
     save.coins += game.coins;
     persist();
     show('ending');
-    endTimer = setTimeout(() => openReceipt(record), 950);
+    endTimer = setTimeout(() => openReceipt(record), 1100);
   }
 
   function openReceipt(record) {
-    $('reason').textContent = game.reason === 'cold' ? '음식이 다 식었어요' : '계단을 헛디뎠어요';
-    $('r-steps').textContent = game.steps.toLocaleString('ko-KR');
-    $('r-best').textContent = `${save.best.toLocaleString('ko-KR')}칸`;
+    $('reason').textContent = game.reason === 'cold' ? '음식이 다 식었어요' : '발을 헛디뎠어요';
+    $('r-steps').textContent = game.top.toLocaleString('ko-KR');
+    $('r-best').textContent = `${save.bestFloor.toLocaleString('ko-KR')}층`;
     $('r-orders').textContent = `${game.deliveries}건`;
     $('r-tips').textContent = won(game.coins);
     $('r-saved').textContent = won(save.coins);
@@ -157,7 +190,7 @@
   }
   /** 중간에 그만두어도 기록과 팁은 남긴다 */
   function quit() {
-    save.best = Math.max(save.best, game.steps);
+    save.bestFloor = Math.max(save.bestFloor, game.top);
     save.coins += game.coins;
     persist();
     openTitle();
@@ -182,20 +215,14 @@
   $('coin-icon').src = Sprites.coin.toDataURL();
 
   function refreshHud() {
-    put('steps', game.steps, (v) => { $('steps').textContent = v; });
+    put('steps', game.top, (v) => { $('steps').textContent = v; });
     put('coins', game.coins, (v) => { $('tips').textContent = won(v); });
     put('food', game.food, (v) => {
       $('food-icon').src = foodUrl[v];
       $('food-icon').alt = Sprites.foods[v].name;
     });
-    put('order', `${Sprites.foods[game.food].name} 배달까지 ${Core.stepsToDoor(game)}칸`, (v) => { $('order').textContent = v; });
+    put('order', `${Sprites.foods[game.food].name} ${Core.floorsToDoor(game)}층 남음`, (v) => { $('order').textContent = v; });
     refreshGauge();
-    const hint = teach && game.steps < TEACH_STEPS && game.status !== 'over' ? Core.correctAction(game) : '';
-    put('hint', hint, (v) => {
-      $('pads').classList.toggle('teach', !!v);
-      $('pad-turn').classList.toggle('hint', v === 'turn');
-      $('pad-climb').classList.toggle('hint', v === 'climb');
-    });
   }
   function refreshGauge() {
     const v = Math.max(0, game.gauge);
@@ -205,36 +232,34 @@
   }
 
   // ---- 입력 ----
-  const pads = { turn: $('pad-turn'), climb: $('pad-climb') };
-  function flash(action) {
-    const pad = pads[action];
+  const pads = { [-1]: $('pad-left'), 1: $('pad-right') };
+  function flash(dir) {
+    const pad = pads[dir];
     pad.classList.add('down');
     clearTimeout(pad.timer);
     pad.timer = setTimeout(() => pad.classList.remove('down'), 90);
   }
-  for (const action of ['turn', 'climb']) {
-    pads[action].addEventListener('pointerdown', (e) => {
+  for (const dir of [-1, 1]) {
+    pads[dir].addEventListener('pointerdown', (e) => {
       if (e.button > 0) return;
       e.preventDefault();
       Sound.unlock();
-      flash(action);
-      press(action);
+      flash(dir);
+      press(dir);
     });
     // 스크린리더/키보드로 버튼 자체를 누른 경우(detail 0)
-    pads[action].addEventListener('click', (e) => { if (e.detail === 0) press(action); });
+    pads[dir].addEventListener('click', (e) => { if (e.detail === 0) press(dir); });
   }
-  // 버튼 밖을 눌러도 화면 왼쪽 절반 = 방향 전환, 오른쪽 절반 = 오르기
+  // 버튼 밖을 눌러도 화면 왼쪽 절반 = 왼쪽 위, 오른쪽 절반 = 오른쪽 위
   $('scene').addEventListener('pointerdown', (e) => {
     Sound.unlock();
     if (screen() !== 'play' || e.button > 0) return;
-    const action = e.clientX < window.innerWidth / 2 ? 'turn' : 'climb';
-    flash(action);
-    press(action);
+    const dir = e.clientX < window.innerWidth / 2 ? -1 : 1;
+    flash(dir);
+    press(dir);
   });
 
-  const KEYS = {
-    ArrowLeft: 'turn', KeyA: 'turn', ArrowRight: 'climb', KeyD: 'climb', ArrowUp: 'climb', Space: 'climb',
-  };
+  const KEYS = { ArrowLeft: -1, KeyA: -1, ArrowRight: 1, KeyD: 1 };
   window.addEventListener('keydown', (e) => {
     if (e.ctrlKey || e.metaKey || e.altKey) return;
     Sound.unlock();
@@ -243,15 +268,16 @@
     if (e.code === 'Escape' || e.code === 'KeyP') {
       if (now === 'play') pause();
       else if (now === 'paused') resume();
+      else if (now === 'info') openTitle();
       return;
     }
     if (now === 'play') {
-      const action = KEYS[e.code];
-      if (!action) return;
+      const dir = KEYS[e.code];
+      if (!dir) return;
       e.preventDefault();
       if (e.repeat) return;
-      flash(action);
-      press(action);
+      flash(dir);
+      press(dir);
       return;
     }
     if (now === 'title' && (e.code === 'ArrowLeft' || e.code === 'ArrowRight')) {
@@ -289,6 +315,21 @@
     $('mute').setAttribute('aria-label', save.muted ? '소리 켜기' : '소리 끄기');
   }
 
+  click('about', () => show('info'));
+  click('info-close', openTitle);
+
+  // ---- 안드로이드 앱: 뒤로가기 버튼 (브라우저에서는 아무 일도 하지 않는다) ----
+  const app = window.Capacitor && window.Capacitor.Plugins && window.Capacitor.Plugins.App;
+  if (app) {
+    app.addListener('backButton', () => {
+      const now = screen();
+      if (now === 'play') pause();
+      else if (now === 'paused') quit();
+      else if (now === 'over' || now === 'info') openTitle();
+      else if (now === 'title') app.exitApp();
+    });
+  }
+
   document.addEventListener('visibilitychange', () => { if (document.hidden) pause(); });
   document.addEventListener('contextmenu', (e) => e.preventDefault());
 
@@ -308,7 +349,10 @@
   }
 
   scene.resize();
-  new ResizeObserver(() => scene.resize()).observe(document.body);
+  new ResizeObserver(() => {
+    scene.resize();
+    settle();
+  }).observe(document.body);
   applyMute();
   openTitle();
   requestAnimationFrame(frame);

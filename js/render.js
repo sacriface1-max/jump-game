@@ -3,10 +3,13 @@
  * 게임 상태를 읽기만 하고 바꾸지는 않는다.
  */
 (function () {
-  const { FRAME, characters, foods, coin, scooter, PALETTE } = window.Sprites;
-  const STEP_X = 24; // 계단 한 칸의 가로/세로 간격(도트)
-  const STEP_Y = 12;
-  const ANCHOR = 0.6; // 캐릭터가 서는 화면 높이 비율
+  const { FRAME, characters, foods, coin, key: keyArt, lock, spring, switch: switchArt, scooter, PALETTE } = window.Sprites;
+  const Core = window.Core;
+  const STEP_X = 25; // 옆 칸, 위층까지의 간격(도트)
+  const STEP_Y = 28;
+  const MID = (window.Core.CONFIG.cols - 1) / 2;
+  const TILE = 26;
+  const RISE = 4; // 1층 = 배경 높이 단위(at) 4. 크게 하면 하늘이 빨리 바뀐다
   const INK = PALETTE.k;
   const calm = window.matchMedia('(prefers-reduced-motion: reduce)');
 
@@ -23,17 +26,18 @@
     { at: 960, colors: ['#04081f', '#08143a', '#0d2459', '#123a7c', '#1d5da0'], night: 1 },
   ];
 
+  // 구역별 보통 발판 색. 빨강/파랑/얼음 발판과 헷갈리는 색은 쓰지 않는다.
   const ZONES = [
     { at: 0, name: '골목길', top: '#6fe0a6', lit: '#c4f7d8', face: '#1f9d6b', dark: '#12613f' },
-    { at: 100, name: '옥상 위', top: '#ffc27d', lit: '#ffe6bd', face: '#d9683f', dark: '#94382c' },
-    { at: 250, name: '밤하늘', top: '#a9e4f2', lit: '#ecfcff', face: '#4b93b8', dark: '#28587c' },
-    { at: 400, name: '새벽 구름', top: '#ff9fa8', lit: '#ffdcd8', face: '#d64c68', dark: '#8f2b4d' },
-    { at: 600, name: '한낮의 하늘', top: '#ffe066', lit: '#fff7c2', face: '#e59a22', dark: '#9c5a14' },
-    { at: 900, name: '우주', top: '#8ff5e1', lit: '#e6fff8', face: '#e0479e', dark: '#7d2380' },
+    { at: 100, name: '옥상 위', top: '#ffd9a0', lit: '#fff0cf', face: '#c98f4a', dark: '#8a5a2c' },
+    { at: 250, name: '밤하늘', top: '#d3b8f5', lit: '#f0e4ff', face: '#8c5bb0', dark: '#5a3580' },
+    { at: 400, name: '새벽 구름', top: '#fff8ec', lit: '#ffffff', face: '#cfa893', dark: '#94706c' },
+    { at: 600, name: '한낮의 하늘', top: '#d2f07f', lit: '#f1ffc4', face: '#7da82f', dark: '#4f7320' },
+    { at: 900, name: '우주', top: '#ffe066', lit: '#fff7c2', face: '#e59a22', dark: '#9c5a14' },
   ];
-  const zoneIndex = (step) => {
+  const zoneIndex = (floor) => {
     let z = 0;
-    while (z + 1 < ZONES.length && step >= ZONES[z + 1].at) z++;
+    while (z + 1 < ZONES.length && floor * RISE >= ZONES[z + 1].at) z++;
     return z;
   };
 
@@ -223,23 +227,71 @@
     g.fillRect(cx - 27, r + 1, 54, 1);
   });
 
-  // ---- 계단, 문, 축대 ----
-  const tiles = ZONES.map((z) => layer(STEP_X + 2, 11, (g) => {
-    const w = STEP_X + 2;
-    g.fillStyle = INK;
-    g.fillRect(1, 0, w - 2, 11);
-    g.fillRect(0, 1, w, 9);
-    g.fillStyle = z.top;
-    g.fillRect(1, 1, w - 2, 4);
-    g.fillStyle = z.lit;
-    g.fillRect(1, 1, w - 2, 1);
-    g.fillStyle = z.face;
-    g.fillRect(1, 5, w - 2, 4);
-    g.fillStyle = z.dark;
-    g.fillRect(1, 8, w - 2, 2);
-    g.fillRect(8, 5, 1, 4);
-    g.fillRect(17, 5, 1, 4);
-  }));
+  // ---- 발판, 문, 축대 ----
+  const tile = (c, extra) => layer(TILE, 13, (g) => {
+    const box = (x, y, w, h, color) => { g.fillStyle = color; g.fillRect(x, y, w, h); };
+    box(1, 0, TILE - 2, 12, INK);
+    box(0, 1, TILE, 10, INK);
+    box(1, 1, TILE - 2, 4, c.top);
+    box(1, 1, TILE - 2, 1, c.lit);
+    box(1, 5, TILE - 2, 5, c.face);
+    box(1, 9, TILE - 2, 2, c.dark);
+    if (extra) extra(box);
+    else {
+      box(8, 5, 1, 4, c.dark);
+      box(17, 5, 1, 4, c.dark);
+    }
+  });
+  const RED = { top: '#ff8a70', lit: '#ffc9b8', face: '#e8402f', dark: '#a3202a' };
+  const BLUE = { top: '#7fb6e6', lit: '#cfe8fb', face: '#2f6fb3', dark: '#214f88' };
+  // 색을 구분하기 어려운 사람도 알 수 있게 빨강은 줄, 파랑은 점 무늬를 넣는다
+  const redMark = (box, color) => { box(6, 6, 14, 2, color); };
+  const blueMark = (box, color) => { for (const x of [5, 12, 19]) box(x, 6, 2, 2, color); };
+  const tiles = ZONES.map((z) => tile(z));
+  const iceTile = tile({ top: '#e4faff', lit: '#ffffff', face: '#8fd6f2', dark: '#4fa3cf' }, (box) => {
+    box(4, 2, 6, 1, '#8fd6f2');
+    box(13, 3, 8, 1, '#8fd6f2');
+    box(6, 6, 2, 3, '#e4faff');
+    box(15, 6, 2, 2, '#e4faff');
+    for (const x of [4, 11, 19]) box(x, 11, 3, 2, '#8fd6f2');
+  });
+  const solid = { red: tile(RED, (box) => redMark(box, '#fff8ec')), blue: tile(BLUE, (box) => blueMark(box, '#fff8ec')) };
+  const ghostOf = (color, mark) => layer(TILE, 13, (g) => {
+    const box = (x, y, w, h, c) => { g.fillStyle = c; g.fillRect(x, y, w, h); };
+    g.globalAlpha = 0.22;
+    box(1, 1, TILE - 2, 10, color);
+    g.globalAlpha = 1;
+    for (let x = 1; x < TILE - 1; x += 4) {
+      box(x, 0, 2, 1, color);
+      box(x, 11, 2, 1, color);
+    }
+    for (let y = 1; y < 11; y += 4) {
+      box(0, y, 1, 2, color);
+      box(TILE - 1, y, 1, 2, color);
+    }
+    mark(box, color);
+  });
+  const ghost = { red: ghostOf('#ff8a70', redMark), blue: ghostOf('#8fc6f5', blueMark) };
+
+  // 셔터 문: 잠기면 자물쇠, 열리면 말려 올라간다
+  const gate = (open) => layer(24, 26, (g) => {
+    const box = (x, y, w, h, c) => { g.fillStyle = c; g.fillRect(x, y, w, h); };
+    box(0, 0, 24, 26, INK);
+    box(1, 1, 22, 4, '#6b6472');
+    if (open) {
+      g.clearRect(3, 7, 18, 19);
+      box(1, 5, 1, 21, '#6b6472');
+      box(22, 5, 1, 21, '#6b6472');
+    } else {
+      for (let y = 5; y < 26; y += 3) {
+        box(1, y, 22, 2, '#a9b4bd');
+        box(1, y, 22, 1, '#d5dde1');
+      }
+      g.drawImage(lock, 6, 11);
+    }
+  });
+  const gateShut = gate(false);
+  const gateOpen = gate(true);
 
   const door = (open) => layer(28, 34, (g) => {
     const box = (x, y, w, h, c) => { g.fillStyle = c; g.fillRect(x, y, w, h); };
@@ -317,23 +369,25 @@
   // ==================================================================
   function create(canvas) {
     const g = canvas.getContext('2d', { alpha: false });
-    const view = { w: 200, h: 400, scale: 2 };
+    const view = { w: 200, h: 400, scale: 2, anchor: 0.6, stand: 0.6 }; // anchor: 캐릭터 발이 놓이는 화면 높이 비율
     const cam = { x: 0, y: 0 };
-    const body = { fromX: 0, fromY: 0, x: 0, y: 0, toX: 0, toY: 0, t: 1, face: 1, vy: 0, spin: 0, mode: 'idle' };
+    const body = {};
+    let opened = new Set(); // 연 자물쇠와 주운 열쇠 자리 ("층,칸")
     let particles = [];
     let popups = [];
     let shake = 0;
     let time = 0;
-    let lead = 0;
     let altitude = 0; // 부드럽게 따라가는 계단 높이(하늘색용)
     let character = characters[0];
     let locked = false;
+    let holding = false;
+    let preview = true;
 
     function resize() {
       const dpr = window.devicePixelRatio || 1;
       const dw = Math.max(1, Math.round(window.innerWidth * dpr));
       const dh = Math.max(1, Math.round(window.innerHeight * dpr));
-      view.scale = Math.max(1, Math.min(Math.round(dh / 380), Math.floor(dw / 176)));
+      view.scale = Math.max(1, Math.min(Math.round(dh / 380), Math.floor(dw / 184)));
       view.w = Math.ceil(dw / view.scale);
       view.h = Math.ceil(dh / view.scale);
       canvas.width = view.w;
@@ -345,25 +399,24 @@
     }
 
     const sx = (x) => Math.round(view.w / 2 + x - cam.x);
-    const sy = (y) => Math.round(view.h * ANCHOR - (y - cam.y));
+    const sy = (y) => Math.round(view.h * view.anchor - (y - cam.y));
+
+    const colX = (col) => (col - MID) * STEP_X;
 
     function reset() {
       Object.assign(cam, { x: 0, y: 0 });
-      Object.assign(body, { fromX: 0, fromY: 0, x: 0, y: 0, toX: 0, toY: 0, t: 1, face: 1, vy: 0, spin: 0, mode: 'idle' });
+      Object.assign(body, { x: 0, y: 0, face: 1, vy: 0, spin: 0, mode: 'idle', moving: null, queue: [] });
+      opened = new Set();
       particles = [];
       popups = [];
       shake = 0;
-      lead = 0;
       altitude = 0;
     }
+    reset();
 
-    function hop(col, row, face) {
-      body.fromX = body.x;
-      body.fromY = body.y;
-      body.toX = col * STEP_X;
-      body.toY = row * STEP_Y;
-      body.t = 0;
-      body.face = face;
+    /** 이동을 예약한다. 앞선 이동이 끝나면 이어서 하고, 도착하면 done을 부른다 */
+    function move(col, floor, { time: len = 0.15, arc = 9, done } = {}) {
+      body.queue.push({ x: colX(col), y: floor * STEP_Y, len, arc, done });
     }
 
     function burst(x, y, colors, count, power) {
@@ -382,66 +435,130 @@
       popups.push({ text, x, y, color, age: 0 });
     }
 
-    /** Core.act / Core.tick이 돌려준 사건에 맞춰 연출을 시작한다 */
-    function handle(event, game) {
-      const x = game.col * STEP_X;
-      const y = game.steps * STEP_Y;
-      if (event.type === 'step') {
-        hop(game.col, game.steps, game.facing);
-        const z = ZONES[zoneIndex(game.steps - 1)];
-        for (let i = 0; i < 3; i++) {
-          particles.push({
-            x: body.fromX + (Math.random() - 0.5) * 12, y: body.fromY + 2, vx: -game.facing * (10 + Math.random() * 25),
-            vy: 15 + Math.random() * 25, g: 120, life: 0.25, age: 0, size: 2, color: z.lit,
-          });
-        }
-      } else if (event.type === 'coin') {
-        burst(x, y + 14, ['#ffcf3f', '#fff2b8'], 6, 50);
-        popup('+100원', x, y + 34, '#ffe066');
-      } else if (event.type === 'delivery') {
-        burst(x, y + 16, ['#e8402f', '#ffcf3f', '#fff8ec', '#46a69f'], 22, 90);
-        popup(`팁 ${(event.tip * 100).toLocaleString('ko-KR')}원`, x, y + 50, '#ffe066');
-      } else if (event.type === 'fall') {
-        hop(event.col, event.row, game.facing);
-        body.mode = 'fall';
-        body.vy = 0;
-      } else if (event.type === 'cold') {
-        body.mode = 'frozen';
-        burst(body.x, body.y + 14, ['#ecfcff', '#a9e4f2', '#4b93b8'], 18, 60);
-        shake = 0.25;
+    /** Core.act / Core.tick이 돌려준 사건에 맞춰 연출을 예약한다. sound는 도착 순간에 낸다 */
+    function handle(event, game, sound = () => {}) {
+      const { type } = event;
+      const x = colX(event.col);
+      const y = event.row * STEP_Y;
+      const spot = `${event.row},${event.col}`;
+      // 이미 예약된 이동이 끝나는 순간에 맞춰 실행
+      const later = (fn) => {
+        const last = body.queue[body.queue.length - 1] || body.moving;
+        if (!last) return fn();
+        const prev = last.done;
+        last.done = () => {
+          if (prev) prev();
+          fn();
+        };
+      };
+      if (type === 'land') {
+        const from = body.slide;
+        move(event.col, event.row, {
+          time: from === 'ice' ? 0.13 : from === 'spring' ? 0.24 : 0.15,
+          arc: from === 'ice' ? 2 : from === 'spring' ? 14 : 9,
+          done: () => {
+            sound();
+            const z = ZONES[zoneIndex(event.row)];
+            for (let i = 0; i < 4; i++) {
+              particles.push({
+                x: x + (Math.random() - 0.5) * 18, y: y + 2, vx: (Math.random() - 0.5) * 50, vy: 15 + Math.random() * 25,
+                g: 120, life: 0.25, age: 0, size: 2, color: event.cell === 'ice' ? '#e4faff' : z.lit,
+              });
+            }
+          },
+        });
+        body.slide = event.cell;
+        body.nextFace = game.facing;
+      } else if (type === 'coin') {
+        later(() => {
+          sound();
+          burst(x, y + 14, ['#ffcf3f', '#fff2b8'], 6, 50);
+          popup('+100원', x, y + 30, '#ffe066');
+        });
+      } else if (type === 'key' || type === 'unlock') {
+        later(() => {
+          sound();
+          opened.add(spot);
+          burst(x, y + 14, ['#ffcf3f', '#fff8ec'], 9, 60);
+        });
+      } else if (type === 'switch') {
+        later(() => {
+          sound();
+          burst(x, y + 6, event.sw ? ['#2f6fb3', '#7fb6e6'] : ['#e8402f', '#ff8a70'], 12, 70);
+        });
+      } else if (type === 'delivery') {
+        later(() => {
+          sound();
+          burst(x, y + 16, ['#e8402f', '#ffcf3f', '#fff8ec', '#46a69f'], 22, 90);
+          popup(`팁 ${(event.tip * 100).toLocaleString('ko-KR')}원`, x, y + 48, '#ffe066');
+        });
+      } else if (type === 'stuck') {
+        later(() => {
+          sound();
+          shake = 0.12;
+          popup(event.locked ? '열쇠가 없어요' : '막다른 길!', x, y + 34, '#ffc9b8');
+        });
+      } else if (type === 'rewind') {
+        opened = new Set([...opened].filter((k) => Number(k.split(',')[0]) <= event.row));
+        body.slide = null;
+        sound();
+        move(event.col, event.row, { time: 0.32, arc: 0, done: () => popup('여기서 다시', x, y + 34, '#fff8ec') });
+      } else if (type === 'fall') {
+        body.nextFace = game.facing;
+        move(event.col, event.row, {
+          time: 0.16,
+          done: () => {
+            sound();
+            body.mode = 'fall';
+            body.vy = 0;
+            shake = 0.3;
+            burst(body.x, body.y + 12, ['#fff8ec', '#8a5a3a', '#e8402f'], 14, 70);
+          },
+        });
+      } else if (type === 'cold') {
+        later(() => {
+          sound();
+          body.mode = 'frozen';
+          burst(body.x, body.y + 14, ['#ecfcff', '#a9e4f2', '#4b93b8'], 18, 60);
+          shake = 0.25;
+        });
       }
     }
 
     function update(dt, game) {
       time += dt;
-      if (body.t < 1) {
-        body.t = Math.min(1, body.t + dt / 0.075);
-        const k = body.t;
-        body.x = body.fromX + (body.toX - body.fromX) * k;
-        body.y = body.fromY + (body.toY - body.fromY) * k + Math.sin(k * Math.PI) * 5;
-        if (k === 1 && body.mode === 'fall') {
-          shake = 0.3;
-          burst(body.x, body.y + 12, ['#fff8ec', '#8a5a3a', '#e8402f'], 14, 70);
+      view.anchor += (view.stand - view.anchor) * (1 - Math.exp(-dt * 6));
+
+      let left = dt;
+      while (left > 0 && (body.moving || body.queue.length)) {
+        if (!body.moving) {
+          body.moving = Object.assign(body.queue.shift(), { fromX: body.x, fromY: body.y, t: 0 });
+          if (body.nextFace) body.face = body.nextFace;
         }
-      } else if (body.mode === 'fall') {
+        const m = body.moving;
+        const len = m.len / (1 + body.queue.length * 0.6); // 밀려 있으면 서둘러 따라잡는다
+        const use = Math.min(left, (1 - m.t) * len);
+        m.t = Math.min(1, m.t + use / len + 1e-6);
+        left -= use + 1e-6;
+        body.x = m.fromX + (m.x - m.fromX) * m.t;
+        body.y = m.fromY + (m.y - m.fromY) * m.t + Math.sin(m.t * Math.PI) * m.arc;
+        if (m.t >= 1) {
+          body.x = m.x;
+          body.y = m.y;
+          body.moving = null;
+          if (m.done) m.done();
+        }
+      }
+      if (!body.moving && !body.queue.length && body.mode === 'idle') body.slide = null;
+      if (body.mode === 'fall') {
         body.vy -= 620 * dt;
         body.y += body.vy * dt;
         if (!calm.matches) body.spin += dt * 7 * -body.face;
       }
-      const follow = 1 - Math.exp(-dt * 13);
-      const here = game.stairs[game.steps].col;
-      if (game.status === 'playing') {
-        // 앞으로 갈 계단 쪽으로 화면을 미리 밀어서, 길게 꺾여도 경로가 보이게 한다
-        let sum = 0;
-        for (let i = 1; i <= 8; i++) sum += game.stairs[game.steps + i].col - here;
-        const want = Math.max(-2.2, Math.min(2.2, (sum / 8) * 0.75)) * STEP_X;
-        lead += (want - lead) * (1 - Math.exp(-dt * 5));
-      }
-      const tx = (body.mode === 'fall' ? here * STEP_X : body.toX) + lead;
-      const ty = body.mode === 'fall' ? game.steps * STEP_Y : body.toY;
-      cam.x += (tx - cam.x) * follow;
-      cam.y += (ty - cam.y) * follow;
-      altitude += (game.steps - altitude) * (1 - Math.exp(-dt * 3));
+      const floor = Core.floorOf(game);
+      const goal = game.status === 'over' ? floor * STEP_Y : body.moving ? body.moving.y : body.y;
+      cam.y += (goal - cam.y) * (1 - Math.exp(-dt * 9));
+      altitude += (floor * RISE - altitude) * (1 - Math.exp(-dt * 3));
       shake = Math.max(0, shake - dt);
       for (const p of particles) {
         p.age += dt;
@@ -453,7 +570,7 @@
       for (const p of popups) p.age += dt;
       popups = popups.filter((p) => p.age < 1);
       // 음식에서 오르는 김: 뜨거울수록 자주
-      if (!calm.matches && game.status !== 'over' && Math.random() < dt * (2 + game.gauge * 9)) {
+      if (!calm.matches && game.status !== 'over' && Math.random() < dt * (1 + game.gauge * 6)) {
         particles.push({
           x: body.x - body.face * (6 + Math.random() * 6), y: body.y + 20, vx: (Math.random() - 0.5) * 6, vy: 16, g: -8,
           life: 0.7, age: 0, size: 2, color: 'rgba(255,248,236,.75)',
@@ -467,6 +584,7 @@
     }
 
     function drawBackdrop() {
+      const lift = (cam.y * RISE * 12) / STEP_Y;
       const { stops, night } = skyAt(altitude);
       const bands = 26;
       const bh = Math.ceil(view.h / bands);
@@ -480,7 +598,7 @@
       if (night > 0.05) {
         const cell = 34;
         const ox = cam.x * 0.04;
-        const oy = -cam.y * 0.05;
+        const oy = -lift * 0.05;
         const x0 = Math.floor(ox / cell);
         const y0 = Math.floor(oy / cell);
         for (let cy = y0; cy <= y0 + Math.ceil(view.h / cell) + 1; cy++) {
@@ -497,18 +615,18 @@
         g.globalAlpha = 1;
       }
 
-      const ground = view.h * ANCHOR;
+      const ground = view.h * view.anchor;
       const place = (img, fx, y, alpha) => {
         if (alpha <= 0 || y > view.h || y < -80) return;
         g.globalAlpha = Math.min(1, alpha);
         g.drawImage(img, Math.round(view.w * fx - img.width / 2 - cam.x * 0.02), Math.round(y));
         g.globalAlpha = 1;
       };
-      place(sun, 0.74, ground - 196 + cam.y * 0.16, 1);
+      place(sun, 0.74, ground - 196 + lift * 0.16, 1);
       if (altitude < 700) place(moon, 0.27, view.h * 0.3 + (altitude - 230) * 0.35, (altitude - 90) / 60);
       place(planet, 0.75, view.h * 0.3 + (altitude - 1050) * 0.2, (altitude - 860) / 80);
 
-      const fy = ground - 226 + cam.y * 0.1;
+      const fy = ground - 226 + lift * 0.1;
       if (fy < view.h) {
         drawTiled(farDay, fy, cam.x * 0.06 + 140);
         if (night > 0) {
@@ -517,7 +635,7 @@
           g.globalAlpha = 1;
         }
       }
-      const ny = ground - HILL_BASE + 74 + cam.y * 0.2;
+      const ny = ground - HILL_BASE + 74 + lift * 0.2;
       if (ny < view.h) {
         drawTiled(hillDay, ny, cam.x * 0.18 + 60);
         if (night > 0) {
@@ -533,10 +651,10 @@
       const par = 0.32;
       const ox = cam.x * par + (calm.matches ? 0 : time * 3);
       const x0 = Math.floor((ox - 90) / cw);
-      const bottom = Math.floor((cam.y * par - view.h * (1 - ANCHOR)) / ch) - 1;
-      const top = Math.ceil((cam.y * par + view.h * ANCHOR) / ch) + 1;
+      const bottom = Math.floor((lift * par - view.h * (1 - view.anchor)) / ch) - 1;
+      const top = Math.ceil((lift * par + view.h * view.anchor) / ch) + 1;
       for (let cy = bottom; cy <= top; cy++) {
-        const alt = (cy * ch) / par / STEP_Y;
+        const alt = (cy * ch) / par / 12;
         const density = alt < 40 ? 0 : alt < 380 ? 0.28 : alt < 860 ? 0.7 : 0;
         if (!density) continue;
         for (let cx = x0; cx <= x0 + Math.ceil(view.w / cw) + 2; cx++) {
@@ -546,7 +664,7 @@
           g.drawImage(
             img,
             Math.round(cx * cw + hash(cx, cy, 3) * 40 - ox),
-            Math.round(view.h * ANCHOR - (cy * ch + hash(cx, cy, 4) * 40 - cam.y * par)),
+            Math.round(view.h * view.anchor - (cy * ch + hash(cx, cy, 4) * 40 - lift * par)),
           );
         }
       }
@@ -567,39 +685,68 @@
       g.drawImage(scooter, sx(-62), y - 18);
     }
 
-    function drawStairs(game) {
-      const visible = Math.ceil((view.h * ANCHOR) / STEP_Y) + 4;
-      const from = Math.max(0, game.steps - Math.ceil((view.h * (1 - ANCHOR)) / STEP_Y) - 3);
-      const to = Math.min(game.stairs.length - 1, game.steps + visible);
-      let nextDoor = true;
-      const marks = [];
-      for (let i = game.steps + 1; i <= to; i++) {
-        if (game.stairs[i].door && nextDoor) {
-          marks.push(i);
-          nextDoor = false;
+    /** 발판 한 층. sw: 지금 단단한 색(0 빨강, 1 파랑) */
+    function drawFloor(sec, r, sw, reached) {
+      const floor = sec.base + r;
+      const y = sy(floor * STEP_Y);
+      if (y < -60 || y > view.h + 60) return;
+      sec.rows[r].forEach((cell, col) => {
+        if (!cell || (cell.type === 'start' && r === 0 && floor > 0)) return; // 구간 첫 칸은 앞 구간의 배달지다
+        const x = sx(colX(col));
+        const left = x - TILE / 2;
+        const { type } = cell;
+        if (type === 'door') g.drawImage(reached ? doorOpen : doorShut, x - 14, y - 32);
+        if (type === 'gate') g.drawImage(opened.has(`${floor},${col}`) ? gateOpen : gateShut, x - 12, y - 25);
+        const color = type === 'red' ? 0 : type === 'blue' ? 1 : -1;
+        if (color >= 0) g.drawImage(color === sw ? solid[type] : ghost[type], left, y - 1);
+        else g.drawImage(type === 'ice' ? iceTile : tiles[zoneIndex(floor)], left, y - 1);
+        if (type === 'spring') g.drawImage(spring, x - 7, y - 8);
+        if (type === 'switch') g.drawImage(switchArt, x - 8, y - 6);
+        const float = calm.matches ? 0 : Math.round(Math.sin(time * 4 + floor + col));
+        if (cell.key && !opened.has(`${floor},${col}`)) g.drawImage(keyArt, x - 6, y - 14 + float);
+        if (cell.coin) g.drawImage(coin, x - 4, y - 14 + float);
+      });
+    }
+
+    function drawTower(game) {
+      // 양옆 비계 기둥: 여기까지가 오를 수 있는 폭
+      const edge = (MID + 0.5) * STEP_X + 4;
+      const foot = Math.min(view.h, sy(0) + 4);
+      g.globalAlpha = 0.2;
+      g.fillStyle = INK;
+      g.fillRect(sx(-edge), 0, edge * 2, foot);
+      g.globalAlpha = 1;
+      for (const x of [sx(-edge) - 2, sx(edge) - 1]) {
+        g.fillStyle = INK;
+        g.fillRect(x, 0, 4, foot);
+        g.fillStyle = '#c9d3d8';
+        g.fillRect(x + 1, 0, 1, foot);
+        g.fillStyle = '#8595a1';
+        g.fillRect(x + 2, 0, 1, foot);
+      }
+
+      const now = Core.section(game);
+      const here = game.node.row;
+      for (let k = Math.min(game.sections.length - 1, game.at + 1); k >= Math.max(0, game.at - 1); k--) {
+        const sec = game.sections[k];
+        for (let r = sec.length; r >= 0; r--) {
+          if (preview && sec.base + r > 4) continue; // 첫 화면에서는 제목을 가리지 않게 아래층만
+          const passed = k < game.at || (k === game.at && r < here);
+          g.globalAlpha = passed ? 0.4 : 1;
+          drawFloor(sec, r, k === game.at ? game.node.sw : 0, k < game.at);
         }
       }
-      for (let i = to; i >= from; i--) {
-        const s = game.stairs[i];
-        const x = sx(s.col * STEP_X);
-        const y = sy(i * STEP_Y);
-        if (s.door) g.drawImage(i <= game.steps ? doorOpen : doorShut, x - 14, y - 32);
-        g.drawImage(tiles[zoneIndex(i)], x - STEP_X / 2 - 1, y - 2);
-        if (s.coin) {
-          const float = calm.matches ? 0 : Math.round(Math.sin(time * 4 + i));
-          g.drawImage(coin, x - 4, y - 14 + float);
-        }
-      }
-      for (const i of marks) {
-        const x = sx(game.stairs[i].col * STEP_X);
-        const y = sy(i * STEP_Y) - 56 + (calm.matches ? 0 : Math.round(Math.sin(time * 5)));
-        g.drawImage(bubble, x - 12, y);
-        g.drawImage(foods[game.food].art, x - 8, y + 3);
-      }
+      g.globalAlpha = 1;
+
+      if (preview) return;
+      const doorY = sy((now.base + now.length) * STEP_Y);
+      const bob = calm.matches ? 0 : Math.round(Math.sin(time * 5));
+      g.drawImage(bubble, sx(colX(now.endCol)) - 12, doorY - 56 + bob);
+      g.drawImage(foods[game.food].art, sx(colX(now.endCol)) - 8, doorY - 53 + bob);
     }
 
     function drawBody() {
-      const frame = locked ? 'shadow' : body.mode === 'frozen' ? 'frozen' : body.t < 1 || body.mode === 'fall' ? 'step' : 'idle';
+      const frame = locked ? 'shadow' : body.mode === 'frozen' ? 'frozen' : body.moving || body.mode === 'fall' ? 'step' : 'idle';
       const img = character.frames[frame];
       const x = sx(body.x);
       const y = sy(body.y);
@@ -614,6 +761,7 @@
       g.scale(body.face, 1);
       g.drawImage(img, -FRAME.px - 8, -FRAME.py - 20);
       g.restore();
+      if (holding && body.mode !== 'fall') g.drawImage(keyArt, x - 6, y - (character.id === 'auntie' ? 40 : 34));
     }
 
     function label(text, x, y, color, alpha) {
@@ -634,7 +782,8 @@
       }
       drawBackdrop();
       drawGround();
-      drawStairs(game);
+      holding = game.node.key > 0;
+      drawTower(game);
       drawBody();
       for (const p of particles) {
         g.globalAlpha = Math.min(1, (1 - p.age / p.life) * 2);
@@ -647,6 +796,11 @@
 
     return {
       resize, reset, handle, update, draw,
+      /** 발이 놓일 화면 높이(0~1). 조작 버튼과 설명 상자에 가리지 않게 main.js가 정한다 */
+      setStand(ratio, isPreview) {
+        view.stand = ratio;
+        preview = isPreview;
+      },
       setCharacter(ch, isLocked) {
         character = ch;
         locked = isLocked;
@@ -654,5 +808,5 @@
     };
   }
 
-  window.Render = { create, zoneIndex, ZONES };
+  window.Render = { create, zoneIndex, ZONES, STEP_Y };
 })();

@@ -2,28 +2,28 @@
 <html lang="ko">
 <head>
 <meta charset="utf-8">
-<meta name="viewport" content="width=device-width, initial-scale=1">
+<meta name="viewport" content="width=device-width, initial-scale=1, viewport-fit=cover">
 <title>식기 전에</title>
-<meta name="claude:search" content="식기 전에: 끝없는 계단을 오르는 도트 그래픽 배달 게임(endless stair-climbing arcade game). 오르기와 방향 전환 두 버튼으로 계단을 오르고, 음식 온도 게이지가 다 떨어지기 전에 배달지에 도착한다. 노을 진 산비탈 마을에서 밤하늘과 우주까지 배경이 바뀌며, 모은 팁으로 캐릭터를 채용한다.">
-<meta name="description" content="음식이 식기 전에 끝없는 계단을 오르는 배달 게임">
+<meta name="claude:search" content="식기 전에: 왼쪽 위와 오른쪽 위로만 뛰며 길을 찾아 오르는 도트 그래픽 배달 퍼즐 게임(endless climbing puzzle platformer). 층마다 갈림길이 있고 얼음, 열쇠와 자물쇠, 빨강/파랑 스위치, 용수철을 미리 읽어야 한다. 음식이 식기 전에 배달지에 도착하면 팁을 받고, 모은 팁으로 캐릭터를 채용한다.">
+<meta name="description" content="음식이 식기 전에 막히지 않는 길을 찾아 오르는 배달 퍼즐 게임">
 <meta name="theme-color" content="#3f86b5">
 <link rel="stylesheet" href="css/style.css">
 </head>
 <body data-screen="title">
 
-<canvas id="scene" role="img" aria-label="계단을 오르는 배달원"></canvas>
+<canvas id="scene" role="img" aria-label="발판을 밟고 오르는 배달원"></canvas>
 
 <header class="hud" aria-live="off">
   <button class="icon" id="pause" type="button" aria-label="일시정지">
     <svg viewBox="0 0 8 8" aria-hidden="true"><path d="M1 1h2v6H1zM5 1h2v6H5z"/></svg>
   </button>
-  <output id="steps" aria-label="오른 계단">0</output>
+  <output id="steps" aria-label="오른 층">0</output>
   <div class="purse"><img id="coin-icon" alt="팁"><span id="tips">0</span></div>
   <div class="heat">
     <img id="food-icon" alt="">
     <div class="bar" role="meter" aria-label="음식 온도" aria-valuemin="0" aria-valuemax="100" id="heat-meter"><i id="heat-fill"></i></div>
+    <p id="order"></p>
   </div>
-  <p id="order"></p>
 </header>
 
 <p class="toast" id="toast" role="status"></p>
@@ -32,9 +32,12 @@
   <button class="icon" id="mute" type="button" aria-pressed="false" aria-label="소리 끄기">
     <svg viewBox="0 0 10 8" aria-hidden="true"><path d="M0 3h2V2h1V1h1v6H3V6H2V5H0z"/><path class="wave" d="M6 2h1v4H6zM8 1h1v6H8z"/><path class="cross" d="M6 2h1v1h1v1H7v1H6V4H5V3h1zM8 2h1v1H8zM8 5h1v1H8zM6 5h1v1H6z"/></svg>
   </button>
+  <button class="icon" id="about" type="button" aria-label="정보">
+    <svg viewBox="0 0 8 8" aria-hidden="true"><path d="M3 0h2v2H3zM2 3h3v4h1v1H2V7h1V4H2z"/></svg>
+  </button>
   <div class="sign">
     <h1>식기 전에</h1>
-    <p>뜨거울 때 배달할수록 팁이 커집니다</p>
+    <p>막히지 않는 길을 골라 올라가세요</p>
   </div>
   <div class="counter">
     <div class="picker">
@@ -44,20 +47,21 @@
     </div>
     <button class="big" id="start" type="button">배달 시작</button>
     <dl class="wallet">
-      <div><dt>최고 기록</dt><dd id="best">0칸</dd></div>
+      <div><dt>최고 기록</dt><dd id="best">0층</dd></div>
       <div><dt>모은 팁</dt><dd id="saved">0원</dd></div>
     </dl>
   </div>
 </main>
 
 <div class="pads" id="pads">
-  <button class="pad turn" id="pad-turn" type="button">
-    <svg viewBox="0 0 16 12" aria-hidden="true"><path d="M5 0h1v2h6v1h1v1h1v5h-1v1h-1v1H6V9h5V8h1V5h-1V4H6v2H5V5H4V4H3V2h1V1h1z"/></svg>
-    <b>방향 전환</b><kbd>←</kbd>
+  <p class="tip" id="tip" role="status"></p>
+  <button class="pad" id="pad-left" type="button">
+    <svg viewBox="0 0 12 12" aria-hidden="true"><path d="M1 1h8v2H5v1h1v1h1v1h1v1h1v1h1v1h1v2H9v-1H8V9H7V8H6V7H5V6H4V5H3v4H1z"/></svg>
+    <b>왼쪽 위</b><kbd>←</kbd>
   </button>
-  <button class="pad climb" id="pad-climb" type="button">
-    <svg viewBox="0 0 16 12" aria-hidden="true"><path d="M1 9h4V6h4V3h4V1h2v4h-4v3H7v3H1z"/></svg>
-    <b>오르기</b><kbd>→</kbd>
+  <button class="pad" id="pad-right" type="button">
+    <svg viewBox="0 0 12 12" aria-hidden="true"><path d="M11 1H3v2h4v1H6v1H5v1H4v1H3v1H2v1H1v2h2v-1h1V9h1V8h1V7h1V6h1V5h1v4h2z"/></svg>
+    <b>오른쪽 위</b><kbd>→</kbd>
   </button>
 </div>
 
@@ -69,11 +73,23 @@
   </div>
 </section>
 
+<section class="overlay" id="info" aria-label="정보">
+  <div class="slip info">
+    <h2>정보</h2>
+    <h3>개인정보처리방침</h3>
+    <p>이 게임은 이름, 연락처, 위치, 광고 식별자를 비롯한 어떤 개인정보도 수집하거나 외부로 보내지 않습니다.</p>
+    <p>최고 기록, 모은 팁, 채용한 캐릭터, 소리 설정은 이 기기 안에만 저장됩니다. 기기의 백업 기능을 켜 두었다면 본인의 백업에 함께 포함될 수 있습니다. 앱을 삭제하거나 앱 데이터를 지우면 기기에서 사라집니다.</p>
+    <h3>글꼴</h3>
+    <p>Galmuri11 Bold, Copyright Lee Minseo, SIL Open Font License 1.1</p>
+    <button class="big" id="info-close" type="button">닫기</button>
+  </div>
+</section>
+
 <section class="overlay" id="over" aria-label="배달 결과">
   <div class="slip receipt">
     <h2>배달 영수증</h2>
     <p id="reason"></p>
-    <p class="score"><strong id="r-steps">0</strong>칸</p>
+    <p class="score"><strong id="r-steps">0</strong>층</p>
     <span class="stamp" id="stamp">신기록</span>
     <dl>
       <div><dt>최고 기록</dt><dd id="r-best"></dd></div>

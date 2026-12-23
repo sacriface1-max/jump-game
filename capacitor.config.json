@@ -1,0 +1,10 @@
+{
+  "appId": "com.sikgijeone.game",
+  "appName": "식기 전에",
+  "webDir": "www",
+  "backgroundColor": "#3f86b5",
+  "android": { "allowMixedContent": false },
+  "plugins": {
+    "SystemBars": { "hidden": true, "insetsHandling": "css", "initialViewportFitValueHint": "cover" }
+  }
+}

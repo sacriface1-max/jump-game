@@ -14,6 +14,11 @@
   --yellow-deep: #c0801a;
   --green: #1f9d6b;
   --px: 4px;
+  /* 노치와 제스처 바를 피하는 여백. 앱에서는 Capacitor가, 브라우저에서는 env()가 값을 준다 */
+  --top: var(--safe-area-inset-top, env(safe-area-inset-top, 0px));
+  --right: var(--safe-area-inset-right, env(safe-area-inset-right, 0px));
+  --bottom: var(--safe-area-inset-bottom, env(safe-area-inset-bottom, 0px));
+  --left: var(--safe-area-inset-left, env(safe-area-inset-left, 0px));
 }
 
 * { box-sizing: border-box; margin: 0; }
@@ -89,7 +94,7 @@ svg { fill: currentColor; display: block; shape-rendering: crispEdges; }
   inset: 0 0 auto;
   margin: 0 auto;
   max-width: 520px;
-  padding: 12px;
+  padding: calc(12px + var(--top)) 12px 12px;
   display: grid;
   grid-template-columns: 1fr auto 1fr;
   gap: 8px 12px;
@@ -112,6 +117,7 @@ svg { fill: currentColor; display: block; shape-rendering: crispEdges; }
   gap: 6px;
   min-width: 48px;
   justify-content: flex-end;
+  white-space: nowrap;
   color: var(--paper);
   font-size: 20px;
   -webkit-text-stroke: 5px var(--ink);
@@ -121,7 +127,8 @@ svg { fill: currentColor; display: block; shape-rendering: crispEdges; }
 .heat { grid-column: 1 / -1; display: grid; grid-template-columns: 48px minmax(0, 1fr); align-items: center; }
 .heat img { width: 48px; image-rendering: pixelated; position: relative; z-index: 1; }
 .bar {
-  height: 28px;
+  grid-area: 1 / 2;
+  height: 32px;
   margin-left: -10px;
   background: #4c3a50;
   border: var(--px) solid var(--ink);
@@ -139,8 +146,10 @@ svg { fill: currentColor; display: block; shape-rendering: crispEdges; }
 .bar[data-heat="cool"] { animation: chill .3s steps(2) infinite; }
 @keyframes chill { 50% { border-color: var(--red); } }
 #order {
-  grid-column: 1 / -1;
+  grid-area: 1 / 2;
   text-align: center;
+  line-height: 28px;
+  position: relative;
   color: var(--paper);
   -webkit-text-stroke: 5px var(--ink);
   paint-order: stroke fill;
@@ -148,7 +157,7 @@ svg { fill: currentColor; display: block; shape-rendering: crispEdges; }
 
 .toast {
   position: absolute;
-  top: 112px;
+  top: calc(122px + var(--top));
   left: 50%;
   translate: -50% 0;
   padding: 0 14px 2px;
@@ -160,7 +169,6 @@ svg { fill: currentColor; display: block; shape-rendering: crispEdges; }
   visibility: hidden;
 }
 .toast.on { visibility: visible; }
-body:has(.toast.on) #order { visibility: hidden; }
 
 /* ---- 조작 버튼 ---- */
 .pads {
@@ -168,7 +176,7 @@ body:has(.toast.on) #order { visibility: hidden; }
   inset: auto 0 0;
   margin: 0 auto;
   max-width: 620px;
-  padding: 0 12px max(16px, env(safe-area-inset-bottom));
+  padding: 0 calc(12px + var(--right)) max(16px, var(--bottom)) calc(12px + var(--left));
   display: grid;
   grid-template-columns: 1fr 1fr;
   gap: 12px;
@@ -186,22 +194,26 @@ body:has(.toast.on) #order { visibility: hidden; }
   touch-action: none;
   padding-bottom: 12px;
 }
-.pad svg { width: 48px; }
+.pad svg { width: 40px; }
 .pad b { font-weight: inherit; line-height: 1.2; white-space: nowrap; }
 .pad kbd { display: none; font: inherit; font-size: 16px; }
-.turn { background: var(--yellow); box-shadow: inset 0 var(--px) 0 #fff2b8, inset 0 -12px 0 var(--yellow-deep); }
-.climb { background: var(--red); color: var(--paper); box-shadow: inset 0 var(--px) 0 #ff8a70, inset 0 -12px 0 var(--red-deep); }
-.pad.down { padding: 10px 0 0; }
-.turn.down { box-shadow: inset 0 var(--px) 0 var(--yellow-deep); }
-.climb.down { box-shadow: inset 0 var(--px) 0 var(--red-deep); }
-/* 첫 판에만: 눌러야 할 버튼을 알려 준다 */
-.pad.hint { outline: 6px solid var(--paper); animation: nudge .5s steps(2) infinite; }
-.pads.teach .pad:not(.hint) { opacity: .45; }
-@keyframes nudge { 50% { outline-offset: 5px; } }
+.pad { background: var(--yellow); box-shadow: inset 0 var(--px) 0 #fff2b8, inset 0 -12px 0 var(--yellow-deep); }
+.pad.down { padding: 10px 0 0; box-shadow: inset 0 var(--px) 0 var(--yellow-deep); }
+/* 새 장치 설명 */
+.tip {
+  grid-column: 1 / -1;
+  padding: 8px 14px 10px;
+  line-height: 1.4;
+  text-align: center;
+  word-break: keep-all;
+  background: var(--paper);
+  border: var(--px) solid var(--ink);
+}
+.tip:empty { display: none; }
 
 @media (hover: hover) and (pointer: fine) and (min-width: 640px) {
   .pad { grid-template-columns: auto auto auto; gap: 14px; height: 84px; }
-  .pad svg { width: 36px; }
+  .pad svg { width: 30px; }
   .pad kbd { display: block; min-width: 32px; padding: 0 6px; border: 2px solid currentColor; }
 }
 
@@ -213,9 +225,11 @@ body:has(.toast.on) #order { visibility: hidden; }
   flex-direction: column;
   justify-content: space-between;
   align-items: center;
-  padding: 12px 16px max(16px, env(safe-area-inset-bottom));
+  padding: calc(12px + var(--top)) calc(16px + var(--right)) max(16px, var(--bottom)) calc(16px + var(--left));
 }
-#mute { position: absolute; top: 12px; right: 12px; }
+#mute, #about { position: absolute; top: calc(12px + var(--top)); }
+#mute { right: calc(12px + var(--right)); }
+#about { right: calc(72px + var(--right)); }
 #mute svg { width: 26px; }
 #mute .cross, #mute[aria-pressed="true"] .wave { display: none; }
 #mute[aria-pressed="true"] .cross { display: block; }
@@ -255,7 +269,7 @@ h1 {
 .overlay {
   position: absolute;
   inset: 0;
-  padding: 16px;
+  padding: calc(16px + var(--top)) 16px calc(16px + var(--bottom));
   overflow-y: auto;
   background: rgba(43, 29, 46, .55);
 }
@@ -291,6 +305,10 @@ h1 {
   border: var(--px) solid var(--red);
   rotate: 12deg;
 }
+.info { text-align: left; }
+.info h2 { text-align: center; }
+.info h3 { margin-top: 14px; font-size: 16px; font-weight: 400; color: var(--red-deep); }
+.info p + p { margin-top: 8px; }
 .stamp[hidden] { display: none; }
 body[data-screen="over"] .slip { animation: print .45s steps(9) backwards; }
 @keyframes print { from { clip-path: inset(0 0 100% 0); } to { clip-path: inset(0 0 0 0); } }
@@ -302,6 +320,7 @@ body[data-screen="play"] :is(.hud, .pads),
 body[data-screen="paused"] .hud { display: grid; }
 body[data-screen="ending"] .hud,
 body[data-screen="paused"] #paused,
+body[data-screen="info"] #info,
 body[data-screen="over"] #over { display: grid; }
 
 /* 가로로 눕힌 폰 */
