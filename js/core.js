@@ -33,7 +33,15 @@
     tipHeat: 8,
     coinValue: 100, // 동전 1개의 표시 금액(원)
     // 장치가 처음 나오는 구간 번호 (0부터)
-    unlock: { ice: 2, key: 4, switch: 7, spring: 10 },
+    unlock: { ice: 2, key: 4, switch: 7, spring: 10, belt: 13, warp: 16, signal: 19 },
+    // 무한 배달의 특별 주문: 몇 번째 구간부터, 몇 구간마다 고를 수 있는지
+    offerFrom: 5,
+    offerEvery: 3,
+    // 별 3개째 조건: 배달한 음식의 평균 온도
+    starHeat: 0.5,
+    packHeat: 0.4, // 보온팩이 올려 주는 온도
+    hintSteps: 3, // 지도 한 장이 알려 주는 칸 수
+    fogView: 3, // 안개 주문에서 보이는 층 수
     // 갈림길 비율 목표: 전체 층 중 "둘 다 갈 수 있어 보이는데 하나만 맞는" 층
     puzzleMin: 0.6,
     puzzleMax: 0.95,
@@ -41,7 +49,33 @@
     edits: 500, // 발판을 하나씩 바꿔 보며 다듬는다
   };
 
-  const FOODS = ['jjajang', 'chicken', 'tteokbokki', 'gukbap', 'pizza'];
+  const FOODS = [
+    'jjajang', 'chicken', 'tteokbokki', 'gukbap', 'pizza', 'kimbap', 'mandu', 'burger', 'bungeo', 'ramyun',
+  ];
+
+  // 특별 주문. time: 제한 시간 배수, tip: 팁 배수, slip: 막혔을 때 잃는 온도, strict: 막히면 팁 없음
+  const ORDERS = {
+    rush: { time: 0.65, tip: 2 },
+    soup: { slip: 0.5, tip: 2 },
+    fog: { fog: true, tip: 2 },
+    vip: { strict: true, tip: 3 },
+  };
+
+  // ---- 배달 지도: 6구역 x 10코스 ----
+  const STAGES = 60;
+  // 구역마다 새로 배우는 장치. 값은 구역 안에서 처음 나오는 코스 번호(0부터)
+  const STAGE_DEVICES = [
+    { ice: 4 }, { key: 0 }, { switch: 0, spring: 5 }, { belt: 0 }, { warp: 0 }, { signal: 0 },
+  ];
+  // 코스별 시드. scripts/pick-stages.js가 후보 중 갈림길이 가장 알찬 것을 고른 결과다.
+  const STAGE_SEEDS = [
+    1000, 2006, 3017, 4039, 5011, 6002, 7016, 8029, 9037, 10013,
+    11001, 12001, 13019, 14004, 15039, 16018, 17030, 18037, 19015, 20019,
+    21011, 22017, 23002, 24015, 25032, 26012, 27035, 28008, 29017, 30000,
+    31015, 32010, 33010, 34030, 35037, 36037, 37039, 38038, 39018, 40017,
+    41029, 42011, 43017, 44002, 45011, 46001, 47010, 48030, 49011, 50025,
+    51026, 52036, 53015, 54037, 55038, 56035, 57012, 58021, 59008, 60021,
+  ];
 
   // 시드 고정 난수(mulberry32). 같은 시드면 항상 같은 길이 나온다.
   function rng(seed) {
@@ -56,9 +90,19 @@
   }
 
   // ==================================================================
-  // 구간 풀기. node = { row(구간 안에서의 층), col, key(열쇠 수), sw(0 빨강 / 1 파랑이 단단함) }
-  // 칸 종류: plain, ice, spring, switch, red, blue, gate, door. 칸에 key: true가 붙을 수 있다.
+  // 구간 풀기. node = { row(구간 안에서의 층), col, key(열쇠 수), sw(0 빨강 / 1 파랑이 단단함), p(신호등: 뛸 때마다 0/1) }
+  // 칸 종류: plain, ice, spring, switch, red, blue, gate, beltL, beltR, warp(-> to), exit, sigA, sigB, door.
+  // 칸에 key: true가 붙을 수 있다. 모든 이동은 위로만 가므로 되돌아가는 고리는 생기지 않는다.
   // ==================================================================
+
+  /** 지금 밟을 수 있는 발판인가. 색 발판은 스위치(sw), 신호등 발판은 뛴 횟수(p)에 따라 달라진다 */
+  function solid(type, sw, p) {
+    if (type === 'red') return sw === 0;
+    if (type === 'blue') return sw === 1;
+    if (type === 'sigA') return p === 0;
+    if (type === 'sigB') return p === 1;
+    return true;
+  }
 
   /**
    * node에서 dir로 뛰면 어떻게 되는지 계산한다. 상태는 바꾸지 않는다.
@@ -66,13 +110,14 @@
    */
   function leap(section, node, dir) {
     let { key, sw } = node;
+    const p = node.p || 0;
     let row = node.row + 1;
     let col = node.col + dir;
     const path = [];
     for (;;) {
       const line = section.rows[row];
       const cell = line && line[col];
-      const missing = !cell || (cell.type === 'red' && sw !== 0) || (cell.type === 'blue' && sw !== 1);
+      const missing = !cell || !solid(cell.type, sw, p);
       if (missing) return { fate: 'fall', path, at: { row, col } };
       if (cell.type === 'gate') {
         if (key < 1) return { fate: path.length ? 'fall' : 'blocked', path, at: { row, col } };
@@ -86,13 +131,18 @@
         col += dir;
       } else if (cell.type === 'spring') {
         row += 2;
+      } else if (cell.type === 'beltL' || cell.type === 'beltR') {
+        row += 1;
+        col += cell.type === 'beltL' ? -1 : 1;
+      } else if (cell.type === 'warp') {
+        ({ row, col } = cell.to);
       } else {
-        return { fate: 'ok', path, node: { row, col, key, sw } };
+        return { fate: 'ok', path, node: { row, col, key, sw, p: 1 - p } };
       }
     }
   }
 
-  const idOf = (n) => n.row * 10000 + n.col * 100 + n.key * 10 + n.sw;
+  const idOf = (n) => (((n.row * 8 + n.col) * 8 + n.key) * 2 + n.sw) * 2 + (n.p || 0);
 
   /** 이 자리에서 배달지까지 갈 수 있는가 */
   function winnable(section, node, memo = section.memo) {
@@ -118,7 +168,7 @@
 
   /** 구간의 품질: 고민해야 하는 층의 비율과 함정 깊이 */
   function inspect(section) {
-    const start = { row: 0, col: section.startCol, key: 0, sw: 0 };
+    const start = { row: 0, col: section.startCol, key: 0, sw: 0, p: 0 };
     if (!winnable(section, start)) return null;
     const seen = new Set();
     const used = new Set();
@@ -190,6 +240,7 @@
         const cell = { type: 'plain' };
         if (has('ice') && random() < 0.24) cell.type = 'ice';
         else if (has('spring') && r < length - 2 && random() < 0.14) cell.type = 'spring';
+        else if (has('belt') && random() < 0.26) cell.type = random() < 0.5 ? 'beltL' : 'beltR';
         rows[r][c] = cell;
       }
     }
@@ -219,6 +270,27 @@
         }
       }
     }
+    if (has('signal')) {
+      for (let r = 2; r < length; r++) {
+        for (const c of spots(r)) {
+          const cell = rows[r][c];
+          if (cell.type === 'plain' && !cell.key && random() < 0.42) cell.type = random() < 0.5 ? 'sigA' : 'sigB';
+        }
+      }
+    }
+    if (has('warp')) {
+      const pairs = length > 9 && random() < 0.6 ? 2 : 1;
+      for (let pair = 0; pair < pairs; pair++) {
+        const from = pickRow(1, length - 4);
+        const to = pickRow(from + 2, Math.min(from + 4, length - 1));
+        const free = (r) => spots(r).filter((c) => !rows[r][c].key && !['gate', 'warp', 'exit'].includes(rows[r][c].type));
+        const [a, b] = [free(from), free(to)];
+        if (!a.length || !b.length) continue;
+        const [ca, cb] = [a[Math.floor(random() * a.length)], b[Math.floor(random() * b.length)]];
+        rows[from][ca] = { type: 'warp', pair, to: { row: to, col: cb } };
+        rows[to][cb] = { type: 'exit', pair };
+      }
+    }
     rows[length] = Array(cols).fill(null);
     const ends = slots(length);
     const endCol = ends[Math.floor(random() * ends.length)];
@@ -234,7 +306,7 @@
     let c = Math.floor(random() * CONFIG.cols);
     if (c % 2 !== parity) c = c > 0 ? c - 1 : c + 1;
     const old = row[c];
-    if (old && old.key) return null;
+    if (old && (old.key || old.pair !== undefined)) return null;
     let next;
     if (row.some((cell) => cell && cell.type === 'gate')) {
       next = old ? null : { type: 'gate' };
@@ -246,6 +318,8 @@
         if (r > 1) options.push('red', 'blue');
         if (r < section.length - 2) options.push('switch');
       }
+      if (devices.includes('belt')) options.push('beltL', 'beltR');
+      if (devices.includes('signal') && r > 1) options.push('sigA', 'sigB');
       const type = options[Math.floor(random() * options.length)];
       if ((old ? old.type : null) === type) return null;
       next = type ? { type } : null;
@@ -254,18 +328,59 @@
     return () => { row[c] = old; };
   }
 
-  function buildSection(n, base, startCol, random) {
-    const { rowsMin, rowsMax, rowsEvery, puzzleMin, puzzleMax, drafts, edits } = CONFIG;
-    const length = Math.min(rowsMax, rowsMin + Math.floor(n / rowsEvery));
-    const { devices, intro } = devicesFor(n, random);
-    const grow = Math.min(1, n / 12);
+  /** 무한 배달의 n번째 구간 설계 */
+  function endlessPlan(n, random) {
+    const { rowsMin, rowsMax, rowsEvery, secFast, secSlow, secFade } = CONFIG;
+    return {
+      ...devicesFor(n, random),
+      n,
+      length: Math.min(rowsMax, rowsMin + Math.floor(n / rowsEvery)),
+      grow: Math.min(1, n / 12),
+      sec: secFast + (secSlow - secFast) * Math.exp(-n / secFade),
+    };
+  }
+
+  /** 지도 stage번 코스에서 배달할 횟수 */
+  const stageOrders = (stage) => (stage % 10 < 3 ? 1 : stage % 10 < 7 ? 2 : 3);
+
+  /** 지도 stage번 코스의 n번째 구간 설계 */
+  function stagePlan(stage, n, random) {
+    const zone = Math.floor(stage / 10);
+    const k = stage % 10;
+    const news = STAGE_DEVICES[zone];
+    const known = STAGE_DEVICES.slice(0, zone).flatMap((d) => Object.keys(d));
+    const learned = Object.keys(news).filter((d) => k >= news[d]);
+    const newest = learned[learned.length - 1];
+    const intro = n === 0 && newest && news[newest] === k ? newest : null;
+    let devices = newest ? [newest] : [];
+    // 새 장치만 두 코스 익힌 뒤부터 앞에서 배운 장치를 섞는다
+    if (newest && k - news[newest] >= 2) {
+      const pool = known.concat(learned.filter((d) => d !== newest));
+      const extra = k >= 7 && zone > 1 ? 2 : 1;
+      for (let i = 0; i < extra && pool.length; i++) devices.push(pool.splice(Math.floor(random() * pool.length), 1)[0]);
+    }
+    const level = zone * 10 + k;
+    return {
+      devices, intro, n,
+      length: Math.min(CONFIG.rowsMax, CONFIG.rowsMin + Math.floor(level / 8)),
+      grow: Math.min(1, 0.2 + level / 30),
+      sec: 3.8 - 1.7 * (level / (STAGES - 1)),
+    };
+  }
+
+  function buildSection(plan, base, startCol, random) {
+    const { puzzleMin, puzzleMax, drafts, edits } = CONFIG;
+    const { n, devices, intro, length, grow, sec } = plan;
     const wantRatio = puzzleMin + (puzzleMax - puzzleMin) * grow;
     const wantDepth = 1.6 + 1.2 * grow;
-    const need = { ice: 'ice', key: 'gate', switch: 'switch', spring: 'spring' };
+    const need = {
+      ice: ['ice'], key: ['gate'], switch: ['switch'], spring: ['spring'],
+      belt: ['beltL', 'beltR'], warp: ['warp'], signal: ['sigA', 'sigB'],
+    };
     const grade = (section) => {
       const q = inspect(section);
       if (!q) return null;
-      const missing = devices.filter((d) => !q.used.has(need[d])).length;
+      const missing = devices.filter((d) => !need[d].some((t) => q.used.has(t))).length;
       const score = Math.min(q.ratio, wantRatio) / wantRatio
         + 0.35 * Math.min(q.depth, wantDepth) / wantDepth
         + (q.first ? 0.1 : 0) - missing;
@@ -286,7 +401,6 @@
     }
     best.section.memo = new Map();
     const { section, q } = best;
-    const sec = CONFIG.secFast + (CONFIG.secSlow - CONFIG.secFast) * Math.exp(-n / CONFIG.secFade);
     Object.assign(section, {
       n, devices, intro, quality: { ratio: q.ratio, depth: q.depth },
       limit: length * sec * (intro ? CONFIG.introTime : 1),
@@ -303,38 +417,60 @@
   // ==================================================================
   // 진행
   // ==================================================================
-  function createGame(seed) {
+  /**
+   * mode: 'endless' 무한 배달 | 'daily' 오늘의 배달(규칙은 무한과 같고 시드만 날짜) | 'stage' 지도 코스
+   * perk: 캐릭터 능력. { cool 식는 속도 배수, lives 추락 구제 횟수, slip 막혔을 때 잃는 온도 배수,
+   *       coin 동전 배수, order 특별 주문 팁 배수, hint/pack 판마다 공짜로 쓰는 준비물 수 }
+   */
+  function createGame(seed, { mode = 'endless', stage = 0, perk = {} } = {}) {
+    const fixed = mode === 'stage' ? (STAGE_SEEDS[stage] ?? stage) : seed;
     const game = {
-      seed,
-      random: rng(seed),
+      mode,
+      stage,
+      zone: Math.floor(stage / 10),
+      goal: mode === 'stage' ? stageOrders(stage) : Infinity, // 몇 번 배달하면 끝나는지
+      perk,
+      seed: fixed,
+      random: rng(fixed),
       status: 'ready', // ready -> playing -> over
-      reason: null, // 'fall' | 'cold'
+      reason: null, // 'fall' | 'cold' | 'clear'
       sections: [],
       at: 0, // 지금 오르는 구간 번호
-      node: { row: 0, col: CONFIG.startCol, key: 0, sw: 0 },
+      node: { row: 0, col: CONFIG.startCol, key: 0, sw: 0, p: 0 },
       trail: [], // 이 구간에서 지나온 자리(되돌아가기용)
       facing: 1,
       top: 0, // 가장 높이 오른 층 = 점수
       gauge: 1,
       coins: 0,
       deliveries: 0,
+      foods: [], // 배달한 음식
+      heats: [], // 배달할 때의 온도
+      specials: 0, // 성공한 특별 주문 수
       rewinds: 0,
-      hold: false, // 새 장치 설명을 읽는 동안 시간 멈춤
+      slips: 0, // 이 구간에서 막히거나 떨어질 뻔한 횟수
+      clean: 0, // 막힘 없이 이어진 배달 수
+      bestClean: 0,
+      lives: perk.lives || 0,
+      free: { hint: perk.hint || 0, pack: perk.pack || 0 },
+      hint: 0, // 정답을 보여 줄 남은 칸 수
+      offer: null, // 고르기를 기다리는 특별 주문
+      hold: false, // 새 장치 설명이나 주문을 읽는 동안 시간 멈춤
       stuck: 0, // 0보다 크면 막다른 길에 갇혀 있는 시간
       elapsed: 0,
-      food: FOODS[Math.floor(rng(seed ^ 0x9e3779b9)() * FOODS.length)],
+      food: FOODS[Math.floor(rng(fixed ^ 0x9e3779b9)() * FOODS.length)],
     };
     extend(game);
+    game.hold = !!section(game).intro;
     return game;
   }
 
   /** 항상 다음 구간까지 두 개를 미리 만들어 둔다 */
   function extend(game) {
-    while (game.sections.length < game.at + 2) {
-      const last = game.sections[game.sections.length - 1];
-      game.sections.push(last
-        ? buildSection(game.sections.length, last.base + last.length, last.endCol, game.random)
-        : buildSection(0, 0, CONFIG.startCol, game.random));
+    while (game.sections.length < Math.min(game.goal, game.at + 2)) {
+      const n = game.sections.length;
+      const last = game.sections[n - 1];
+      const plan = game.mode === 'stage' ? stagePlan(game.stage, n, game.random) : endlessPlan(n, game.random);
+      game.sections.push(buildSection(plan, last ? last.base + last.length : 0, last ? last.endCol : CONFIG.startCol, game.random));
     }
   }
 
@@ -352,6 +488,7 @@
    */
   function act(game, dir) {
     if (game.status === 'over' || game.stuck > 0 || (dir !== -1 && dir !== 1)) return [];
+    if (game.offer) return choose(game, dir);
     const events = [];
     if (game.status === 'ready') {
       game.status = 'playing';
@@ -380,14 +517,24 @@
       }
       if (cell.coin) {
         cell.coin = false;
-        game.coins += 1;
-        events.push({ type: 'coin', ...abs(p) });
+        const value = game.perk.coin || 1;
+        game.coins += value;
+        events.push({ type: 'coin', value, ...abs(p) });
       }
       if (p.type === 'switch') events.push({ type: 'switch', sw: 1 - p.sw, ...abs(p) });
       game.top = Math.max(game.top, sec.base + p.row);
     }
 
     if (r.fate === 'fall') {
+      if (game.lives > 0) {
+        // 고양이의 여벌 목숨: 뛰기 전 자리로 돌아온다
+        game.lives -= 1;
+        game.slips += 1;
+        game.gauge -= CONFIG.rewindCost;
+        events.push({ type: 'saved', ...abs(r.at), back: { row: floorOf(game), col: game.node.col } });
+        if (game.gauge <= 0) events.push(freeze(game));
+        return events;
+      }
       game.status = 'over';
       game.reason = 'fall';
       events.push({ type: 'fall', ...abs(r.at) });
@@ -396,30 +543,113 @@
 
     game.trail.push(game.node);
     game.node = r.node;
+    if (game.hint > 0) game.hint -= 1;
 
     if (r.node.row === sec.length) {
-      const heat = game.gauge;
-      const tip = CONFIG.tipBase + Math.round(CONFIG.tipHeat * heat);
-      const delivered = game.food;
-      game.coins += tip;
-      game.deliveries += 1;
-      game.gauge = 1;
-      let pick = Math.floor(game.random() * (FOODS.length - 1));
-      if (FOODS[pick] === delivered) pick = FOODS.length - 1;
-      game.food = FOODS[pick];
-      events.push({ type: 'delivery', tip, heat, food: delivered, row: sec.base + sec.length, col: r.node.col });
-      game.at += 1;
-      game.trail = [];
-      game.node = { row: 0, col: sec.endCol, key: 0, sw: 0 };
-      extend(game);
-      game.hold = !!section(game).intro;
-      events.push({ type: 'section', n: game.at, intro: section(game).intro });
+      deliver(game, sec, events);
     } else if (!survivable(sec, game.node)) {
       game.stuck = CONFIG.stuckPause;
       const locked = [-1, 1].some((d) => leap(sec, game.node, d).fate === 'blocked');
       events.push({ type: 'stuck', locked, row: floorOf(game), col: game.node.col });
     }
     return events;
+  }
+
+  /** 배달지 도착: 팁을 받고 다음 구간으로 넘어간다 */
+  function deliver(game, sec, events) {
+    const heat = game.gauge;
+    const order = ORDERS[sec.order];
+    let tip = CONFIG.tipBase + Math.round(CONFIG.tipHeat * heat);
+    if (order) {
+      const failed = order.strict && game.slips > 0;
+      tip = failed ? 0 : Math.round(tip * order.tip * (game.perk.order || 1));
+      if (!failed) game.specials += 1;
+    }
+    game.coins += tip;
+    game.deliveries += 1;
+    game.foods.push(game.food);
+    game.heats.push(heat);
+    game.clean = game.slips ? 0 : game.clean + 1;
+    game.bestClean = Math.max(game.bestClean, game.clean);
+    game.slips = 0;
+    game.hint = 0;
+    events.push({
+      type: 'delivery', tip, heat, food: game.food, order: sec.order || null, row: sec.base + sec.length, col: sec.endCol,
+    });
+    if (game.deliveries >= game.goal) {
+      game.status = 'over';
+      game.reason = 'clear';
+      events.push({ type: 'clear', row: sec.base + sec.length, col: sec.endCol });
+      return;
+    }
+    let pick = Math.floor(game.random() * (FOODS.length - 1));
+    if (FOODS[pick] === game.food) pick = FOODS.length - 1;
+    game.food = FOODS[pick];
+    game.gauge = 1;
+    game.at += 1;
+    game.trail = [];
+    game.node = { row: 0, col: sec.endCol, key: 0, sw: 0, p: 0 };
+    extend(game);
+    const { intro } = section(game);
+    game.hold = !!intro;
+    events.push({ type: 'section', n: game.at, intro });
+    const { offerFrom, offerEvery } = CONFIG;
+    if (game.mode !== 'stage' && !intro && game.at >= offerFrom && (game.at - offerFrom) % offerEvery === 0) {
+      const kinds = Object.keys(ORDERS);
+      game.offer = kinds[Math.floor(game.random() * kinds.length)];
+      game.hold = true;
+      events.push({ type: 'offer', order: game.offer });
+    }
+  }
+
+  /** 특별 주문 고르기: 왼쪽 = 보통 주문, 오른쪽 = 특별 주문 */
+  function choose(game, dir) {
+    const order = dir === 1 ? game.offer : null;
+    game.offer = null;
+    game.hold = false;
+    if (order) {
+      const sec = section(game);
+      sec.order = order;
+      sec.limit *= ORDERS[order].time || 1;
+    }
+    return [{ type: 'order', order }];
+  }
+
+  /** 준비물 쓰기. 쓸 수 없는 때면 빈 배열을 돌려주고, 그때는 개수를 줄이면 안 된다 */
+  function useItem(game, item) {
+    if (game.status !== 'playing' || game.stuck > 0 || game.offer) return [];
+    const at = { row: floorOf(game), col: game.node.col };
+    if (item === 'hint' && game.hint === 0) {
+      game.hint = CONFIG.hintSteps;
+      return [{ type: 'hint', ...at }];
+    }
+    if (item === 'pack' && game.gauge < 0.95) {
+      game.gauge = Math.min(1, game.gauge + CONFIG.packHeat);
+      return [{ type: 'pack', ...at }];
+    }
+    return [];
+  }
+
+  /** 지도 준비물이 보여 줄 발판들 (전체 기준 층 번호) */
+  function hintPath(game) {
+    const sec = section(game);
+    const list = [];
+    let { node } = game;
+    for (let i = 0; i < game.hint && node.row < sec.length; i++) {
+      const dir = rightWay(sec, node);
+      if (!dir) break;
+      const step = leap(sec, node, dir);
+      list.push({ row: sec.base + step.path[0].row, col: step.path[0].col, dir });
+      node = step.node;
+    }
+    return list;
+  }
+
+  /** 지도 코스의 별 조건 세 가지. [배달 완료, 막힘 없이, 뜨겁게] */
+  function goals(game) {
+    if (game.reason !== 'clear') return [false, false, false];
+    const mean = game.heats.reduce((a, b) => a + b, 0) / game.heats.length;
+    return [true, game.clean === game.goal, mean >= CONFIG.starHeat];
   }
 
   function freeze(game) {
@@ -441,26 +671,31 @@
       const sec = section(game);
       while (game.trail.length && !winnable(sec, game.node)) game.node = game.trail.pop();
       game.rewinds += 1;
-      game.gauge -= CONFIG.rewindCost;
+      const order = ORDERS[sec.order] || {};
+      game.slips += 1;
+      game.hint = 0;
+      game.gauge -= (order.slip || CONFIG.rewindCost) * (game.perk.slip || 1);
       const events = [{ type: 'rewind', row: floorOf(game), col: game.node.col }];
       if (game.gauge <= 0) events.push(freeze(game));
       return events;
     }
-    game.gauge -= dt / section(game).limit;
+    game.gauge -= (dt * (game.perk.cool || 1)) / section(game).limit;
     return game.gauge > 0 ? [] : [freeze(game)];
   }
 
-  /** 정답 방향(-1/1). 테스트와 스크린샷용이며 게임 화면에서는 쓰지 않는다. */
-  function solve(game) {
-    const sec = section(game);
+  function rightWay(sec, node) {
     const good = [-1, 1].filter((d) => {
-      const r = leap(sec, game.node, d);
+      const r = leap(sec, node, d);
       return r.fate === 'ok' && winnable(sec, r.node);
     });
     return good.length ? good[0] : 0;
   }
 
+  /** 정답 방향(-1/1). 특별 주문을 고르는 중이면 보통 주문(-1). 테스트와 스크린샷용이다. */
+  const solve = (game) => (game.offer ? -1 : rightWay(section(game), game.node));
+
   return {
-    CONFIG, FOODS, createGame, act, tick, solve, leap, winnable, inspect, section, floorOf, floorsToDoor,
+    CONFIG, FOODS, ORDERS, STAGES, STAGE_DEVICES, STAGE_SEEDS, stageOrders,
+    createGame, act, tick, useItem, hintPath, goals, solve, solid, leap, winnable, inspect, section, floorOf, floorsToDoor,
   };
 });

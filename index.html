@@ -4,7 +4,7 @@
 <meta charset="utf-8">
 <meta name="viewport" content="width=device-width, initial-scale=1, viewport-fit=cover">
 <title>식기 전에</title>
-<meta name="claude:search" content="식기 전에: 왼쪽 위와 오른쪽 위로만 뛰며 길을 찾아 오르는 도트 그래픽 배달 퍼즐 게임(endless climbing puzzle platformer). 층마다 갈림길이 있고 얼음, 열쇠와 자물쇠, 빨강/파랑 스위치, 용수철을 미리 읽어야 한다. 음식이 식기 전에 배달지에 도착하면 팁을 받고, 모은 팁으로 캐릭터를 채용한다.">
+<meta name="claude:search" content="식기 전에: 왼쪽 위와 오른쪽 위로만 뛰며 길을 찾아 오르는 도트 그래픽 배달 퍼즐 게임(climbing puzzle platformer). 60코스 배달 지도, 무한 배달, 날마다 바뀌는 오늘의 배달이 있다. 얼음, 열쇠와 자물쇠, 스위치, 용수철, 컨베이어, 포털, 신호등을 미리 읽고, 팁으로 능력이 다른 캐릭터 8종을 채용한다.">
 <meta name="description" content="음식이 식기 전에 막히지 않는 길을 찾아 오르는 배달 퍼즐 게임">
 <meta name="theme-color" content="#3f86b5">
 <link rel="stylesheet" href="css/style.css">
@@ -29,12 +29,22 @@
 <p class="toast" id="toast" role="status"></p>
 
 <main class="title" id="title">
-  <button class="icon" id="mute" type="button" aria-pressed="false" aria-label="소리 끄기">
-    <svg viewBox="0 0 10 8" aria-hidden="true"><path d="M0 3h2V2h1V1h1v6H3V6H2V5H0z"/><path class="wave" d="M6 2h1v4H6zM8 1h1v6H8z"/><path class="cross" d="M6 2h1v1h1v1H7v1H6V4H5V3h1zM8 2h1v1H8zM8 5h1v1H8zM6 5h1v1H6z"/></svg>
-  </button>
-  <button class="icon" id="about" type="button" aria-label="정보">
-    <svg viewBox="0 0 8 8" aria-hidden="true"><path d="M3 0h2v2H3zM2 3h3v4h1v1H2V7h1V4H2z"/></svg>
-  </button>
+  <nav class="corner left">
+    <button class="icon" id="open-shop" type="button" aria-label="준비물 상점">
+      <svg viewBox="0 0 10 10" aria-hidden="true"><path fill-rule="evenodd" d="M3 0h4v1h1v2h2v7H0V3h2V1h1zM3 2v1h4V2z"/></svg>
+    </button>
+    <button class="icon" id="open-quests" type="button" aria-label="도전 과제">
+      <svg viewBox="0 0 10 10" aria-hidden="true"><path fill-rule="evenodd" d="M2 0h6v1h2v3H8v1H7v1H6v2h2v2H2V8h2V6H3V5H2V4H0V1h2zM1 2v1h1V2zM8 2v1h1V2z"/></svg>
+    </button>
+  </nav>
+  <nav class="corner right">
+    <button class="icon" id="about" type="button" aria-label="장치 설명과 정보">
+      <svg viewBox="0 0 8 8" aria-hidden="true"><path d="M3 0h2v2H3zM2 3h3v4h1v1H2V7h1V4H2z"/></svg>
+    </button>
+    <button class="icon" id="mute" type="button" aria-pressed="false" aria-label="소리 끄기">
+      <svg viewBox="0 0 10 8" aria-hidden="true"><path d="M0 3h2V2h1V1h1v6H3V6H2V5H0z"/><path class="wave" d="M6 2h1v4H6zM8 1h1v6H8z"/><path class="cross" d="M6 2h1v1h1v1H7v1H6V4H5V3h1zM8 2h1v1H8zM8 5h1v1H8zM6 5h1v1H6z"/></svg>
+    </button>
+  </nav>
   <div class="sign">
     <h1>식기 전에</h1>
     <p>막히지 않는 길을 골라 올라가세요</p>
@@ -42,23 +52,32 @@
   <div class="counter">
     <div class="picker">
       <button class="icon" id="prev" type="button" aria-label="이전 캐릭터"><svg viewBox="0 0 8 8" aria-hidden="true"><path d="M5 0h1v8H5V7H4V6H3V5H2V3h1V2h1V1h1z"/></svg></button>
-      <p id="who" aria-live="polite"></p>
+      <p aria-live="polite"><b id="who"></b><small id="perk"></small></p>
       <button class="icon" id="next" type="button" aria-label="다음 캐릭터"><svg viewBox="0 0 8 8" aria-hidden="true"><path d="M3 0H2v8h1V7h1V6h1V5h1V3H5V2H4V1H3z"/></svg></button>
     </div>
-    <button class="big" id="start" type="button">배달 시작</button>
-    <dl class="wallet">
-      <div><dt>최고 기록</dt><dd id="best">0층</dd></div>
-      <div><dt>모은 팁</dt><dd id="saved">0원</dd></div>
-    </dl>
+    <button class="big" id="start" type="button"></button>
+    <div class="modes">
+      <button class="card" id="endless" type="button"><b>무한 배달</b><small id="best"></small></button>
+      <button class="card" id="daily" type="button"><b>오늘의 배달</b><small id="today"></small></button>
+    </div>
+    <p class="wallet">모은 팁 <b id="saved">0원</b></p>
   </div>
 </main>
 
 <div class="pads" id="pads">
   <p class="tip" id="tip" role="status"></p>
+  <div class="offer" id="offer" role="status" hidden>
+    <p><b>보통 주문</b><small>평소 시간</small><em>평소 팁</em></p>
+    <p class="special"><b id="offer-name"></b><small id="offer-text"></small><em id="offer-reward"></em></p>
+  </div>
   <button class="pad" id="pad-left" type="button">
     <svg viewBox="0 0 12 12" aria-hidden="true"><path d="M1 1h8v2H5v1h1v1h1v1h1v1h1v1h1v1h1v2H9v-1H8V9H7V8H6V7H5V6H4V5H3v4H1z"/></svg>
     <b>왼쪽 위</b><kbd>←</kbd>
   </button>
+  <div class="kit">
+    <button class="tool" id="use-hint" type="button"><img alt="지도"><span></span></button>
+    <button class="tool" id="use-pack" type="button"><img alt="보온팩"><span></span></button>
+  </div>
   <button class="pad" id="pad-right" type="button">
     <svg viewBox="0 0 12 12" aria-hidden="true"><path d="M11 1H3v2h4v1H6v1H5v1H4v1H3v1H2v1H1v2h2v-1h1V9h1V8h1V7h1V6h1V5h1v4h2z"/></svg>
     <b>오른쪽 위</b><kbd>→</kbd>
@@ -73,37 +92,73 @@
   </div>
 </section>
 
-<section class="overlay" id="info" aria-label="정보">
+<section class="overlay" id="map" aria-label="배달 지도">
+  <div class="slip">
+    <h2>배달 지도</h2>
+    <div class="pager">
+      <button class="icon" id="zone-prev" type="button" aria-label="이전 구역"><svg viewBox="0 0 8 8" aria-hidden="true"><path d="M5 0h1v8H5V7H4V6H3V5H2V3h1V2h1V1h1z"/></svg></button>
+      <p aria-live="polite"><b id="zone-name"></b><small id="zone-stars"></small></p>
+      <button class="icon" id="zone-next" type="button" aria-label="다음 구역"><svg viewBox="0 0 8 8" aria-hidden="true"><path d="M3 0H2v8h1V7h1V6h1V5h1V3H5V2H4V1H3z"/></svg></button>
+    </div>
+    <div class="stages" id="stages"></div>
+    <p class="note">별 조건: 배달 완료, 막힘 없이 완료, 평균 온도 50% 이상</p>
+    <button class="plain" data-close type="button">처음 화면</button>
+  </div>
+</section>
+
+<section class="overlay" id="shop" aria-label="준비물 상점">
+  <div class="slip">
+    <h2>준비물 상점</h2>
+    <ul class="rows" id="goods"></ul>
+    <p class="note">모은 팁 <b id="shop-saved"></b></p>
+    <button class="plain" data-close type="button">처음 화면</button>
+  </div>
+</section>
+
+<section class="overlay" id="quests" aria-label="도전 과제">
+  <div class="slip">
+    <h2>도전 과제</h2>
+    <p class="note" id="quest-count"></p>
+    <ul class="rows" id="quest-list"></ul>
+    <button class="plain" data-close type="button">처음 화면</button>
+  </div>
+</section>
+
+<section class="overlay" id="info" aria-label="장치 설명과 정보">
   <div class="slip info">
-    <h2>정보</h2>
+    <h2>장치 설명</h2>
+    <ul class="rows" id="guide"></ul>
     <h3>개인정보처리방침</h3>
     <p>이 게임은 이름, 연락처, 위치, 광고 식별자를 비롯한 어떤 개인정보도 수집하거나 외부로 보내지 않습니다.</p>
-    <p>최고 기록, 모은 팁, 채용한 캐릭터, 소리 설정은 이 기기 안에만 저장됩니다. 기기의 백업 기능을 켜 두었다면 본인의 백업에 함께 포함될 수 있습니다. 앱을 삭제하거나 앱 데이터를 지우면 기기에서 사라집니다.</p>
+    <p>기록, 모은 팁, 캐릭터, 준비물, 도전 과제, 소리 설정은 이 기기 안에만 저장됩니다. 기기의 백업 기능을 켜 두었다면 본인의 백업에 함께 포함될 수 있습니다. 앱을 삭제하거나 앱 데이터를 지우면 기기에서 사라집니다.</p>
     <h3>글꼴</h3>
     <p>Galmuri11 Bold, Copyright Lee Minseo, SIL Open Font License 1.1</p>
-    <button class="big" id="info-close" type="button">닫기</button>
+    <button class="big" data-close type="button">닫기</button>
   </div>
 </section>
 
 <section class="overlay" id="over" aria-label="배달 결과">
   <div class="slip receipt">
-    <h2>배달 영수증</h2>
+    <h2 id="r-title">배달 영수증</h2>
     <p id="reason"></p>
-    <p class="score"><strong id="r-steps">0</strong>층</p>
+    <ol class="stars" id="r-stars">
+      <li><i></i>배달 완료</li><li><i></i>막힘 없이</li><li><i></i>뜨겁게</li>
+    </ol>
+    <p class="score" id="r-score"><strong id="r-steps">0</strong>층</p>
     <span class="stamp" id="stamp">신기록</span>
-    <dl>
-      <div><dt>최고 기록</dt><dd id="r-best"></dd></div>
-      <div><dt>배달 완료</dt><dd id="r-orders"></dd></div>
-      <div><dt>이번 팁</dt><dd id="r-tips"></dd></div>
-      <div class="sum"><dt>모은 팁</dt><dd id="r-saved"></dd></div>
-    </dl>
+    <dl id="r-list"></dl>
+    <ul class="news" id="r-news"></ul>
     <p id="goal"></p>
-    <button class="big" id="retry" type="button">다시 배달</button>
-    <button class="plain" id="home" type="button">처음 화면</button>
+    <button class="big" id="retry" type="button"></button>
+    <div class="pair">
+      <button class="plain" id="again" type="button">한 번 더</button>
+      <button class="plain" id="home" type="button"></button>
+    </div>
   </div>
 </section>
 
 <script src="js/core.js"></script>
+<script src="js/content.js"></script>
 <script src="js/sprites.js"></script>
 <script src="js/render.js"></script>
 <script src="js/audio.js"></script>

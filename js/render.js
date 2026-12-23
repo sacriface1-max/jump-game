@@ -41,6 +41,11 @@
     return z;
   };
 
+  /** 지도 코스는 구역이 정해져 있고, 무한 배달은 층수로 정해진다 */
+  const zoneOf = (game, floor) => (game.mode === 'stage' ? game.zone : zoneIndex(floor));
+  /** 지도 코스의 배경 높이: 그 구역이 막 시작된 층 */
+  const startFloor = (game) => (game.mode === 'stage' && game.zone ? Math.ceil(ZONES[game.zone].at / RISE) + 3 : 0);
+
   // ---- 작은 도구 ----
   const rgb = (hex) => {
     const n = parseInt(hex.slice(1), 16);
@@ -255,7 +260,67 @@
     box(15, 6, 2, 2, '#e4faff');
     for (const x of [4, 11, 19]) box(x, 11, 3, 2, '#8fd6f2');
   });
-  const solid = { red: tile(RED, (box) => redMark(box, '#fff8ec')), blue: tile(BLUE, (box) => blueMark(box, '#fff8ec')) };
+  // 컨베이어: 화살표가 흐른다 (4장)
+  const beltTile = (dir) => [0, 1, 2, 3].map((step) => tile({ top: '#8d8794', lit: '#c3bdc9', face: '#4c4552', dark: '#332c38' }, (box) => {
+    for (let i = -1; i < 4; i++) {
+      const at = i * 8 + step * 2;
+      for (const [dx, dy] of [[0, 0], [1, 1], [2, 2], [1, 3], [0, 4]]) {
+        const x = dir > 0 ? at + dx : TILE - 2 - at - dx;
+        if (x > 0 && x < TILE - 2) box(x, 5 + dy, 2, 1, '#ffcf3f');
+      }
+    }
+  }));
+  const belts = { beltL: beltTile(-1), beltR: beltTile(1) };
+  const arrow = (dir) => layer(13, 13, (g) => {
+    const box = (x, y, w, h, c) => { g.fillStyle = c; g.fillRect(dir > 0 ? x : 13 - x - w, y, w, h); };
+    box(4, 0, 9, 9, INK);
+    box(0, 5, 8, 8, INK);
+    box(5, 1, 7, 2, '#ffcf3f');
+    box(10, 1, 2, 7, '#ffcf3f');
+    for (let i = 0; i < 6; i++) box(2 + i, 9 - i, 2, 2, '#ffcf3f');
+  });
+  const beltSign = { beltL: arrow(-1), beltR: arrow(1) };
+
+  // 포털: 입구는 소용돌이가 돌고, 출구는 빈 고리
+  const HUES = [['#8c5bb0', '#d3b8f5', '#ffffff'], ['#d9683f', '#ffc27a', '#ffffff']];
+  const portal = ([deep, lit, core], spin) => layer(20, 22, (g) => {
+    for (let y = 0; y < 22; y++) {
+      for (let x = 0; x < 20; x++) {
+        const [dx, dy] = [(x - 9.5) / 9.5, (y - 10.5) / 10.5];
+        const d = Math.hypot(dx, dy);
+        if (d > 1) continue;
+        let c = null;
+        if (d > 0.86) c = INK;
+        else if (d > 0.64) c = lit;
+        else if (spin >= 0) {
+          const a = Math.atan2(dy, dx) / (Math.PI * 2) + d * 1.3 - spin / 4;
+          c = d < 0.2 ? core : wrap(a * 2, 1) < 0.5 ? deep : lit;
+        }
+        if (c) {
+          g.fillStyle = c;
+          g.fillRect(x, y, 1, 1);
+        }
+      }
+    }
+    if (spin < 0) {
+      g.globalAlpha = 0.3;
+      g.fillStyle = deep;
+      g.beginPath();
+      g.ellipse(10, 11, 6, 7, 0, 0, 7);
+      g.fill();
+    }
+  });
+  const portals = HUES.map((h) => ({ warp: [0, 1, 2, 3].map((i) => portal(h, i)), exit: portal(h, -1) }));
+
+  // 신호등 발판: 켜지면 단단하고 초록 등, 꺼지면 점선과 빈 등
+  const GREEN = { top: '#7fdcd0', lit: '#d4f7f0', face: '#22908a', dark: '#125c5c' };
+  const lampMark = (on) => (box, color) => {
+    for (const x of [6, 17]) {
+      box(x, 5, 4, 4, on ? '#f4ffd0' : color);
+      if (on) box(x + 1, 6, 2, 2, '#ffffff');
+    }
+  };
+  const solid = { red: tile(RED, (box) => redMark(box, '#fff8ec')), blue: tile(BLUE, (box) => blueMark(box, '#fff8ec')), sig: tile(GREEN, lampMark(true)) };
   const ghostOf = (color, mark) => layer(TILE, 13, (g) => {
     const box = (x, y, w, h, c) => { g.fillStyle = c; g.fillRect(x, y, w, h); };
     g.globalAlpha = 0.22;
@@ -271,7 +336,7 @@
     }
     mark(box, color);
   });
-  const ghost = { red: ghostOf('#ff8a70', redMark), blue: ghostOf('#8fc6f5', blueMark) };
+  const ghost = { red: ghostOf('#ff8a70', redMark), blue: ghostOf('#8fc6f5', blueMark), sig: ghostOf('#9af0e4', lampMark(false)) };
 
   // 셔터 문: 잠기면 자물쇠, 열리면 말려 올라간다
   const gate = (open) => layer(24, 26, (g) => {
@@ -292,6 +357,27 @@
   });
   const gateShut = gate(false);
   const gateOpen = gate(true);
+
+  // 지도 준비물이 켜졌을 때 정답 발판 위에 뜨는 화살표
+  const pointer = layer(13, 12, (g) => {
+    const box = (x, y, w, h, c) => { g.fillStyle = c; g.fillRect(x, y, w, h); };
+    box(3, 0, 7, 7, INK);
+    for (let i = 0; i < 6; i++) box(i, 5 + i, 13 - i * 2, 2, INK);
+    box(4, 1, 5, 6, '#7ff0a0');
+    for (let i = 0; i < 5; i++) box(2 + i, 6 + i, 9 - i * 2, 1, '#7ff0a0');
+    box(4, 1, 5, 1, '#dcffe4');
+  });
+
+  /** 장치 설명 화면에 쓰는 그림 */
+  const samples = {
+    ice: [iceTile],
+    key: [gateShut, keyArt],
+    switch: [switchArt, solid.red, ghost.blue],
+    spring: [spring],
+    belt: [belts.beltR[0]],
+    warp: [portals[0].warp[0], portals[0].exit],
+    signal: [solid.sig, ghost.sig],
+  };
 
   const door = (open) => layer(28, 34, (g) => {
     const box = (x, y, w, h, c) => { g.fillStyle = c; g.fillRect(x, y, w, h); };
@@ -403,20 +489,23 @@
 
     const colX = (col) => (col - MID) * STEP_X;
 
-    function reset() {
+    let base = 0; // 배경만 이만큼(층) 위에서 시작한다
+
+    function reset(game) {
+      base = game ? startFloor(game) : 0;
       Object.assign(cam, { x: 0, y: 0 });
       Object.assign(body, { x: 0, y: 0, face: 1, vy: 0, spin: 0, mode: 'idle', moving: null, queue: [] });
       opened = new Set();
       particles = [];
       popups = [];
       shake = 0;
-      altitude = 0;
+      altitude = base * RISE;
     }
     reset();
 
     /** 이동을 예약한다. 앞선 이동이 끝나면 이어서 하고, 도착하면 done을 부른다 */
-    function move(col, floor, { time: len = 0.15, arc = 9, done } = {}) {
-      body.queue.push({ x: colX(col), y: floor * STEP_Y, len, arc, done });
+    function move(col, floor, { time: len = 0.15, arc = 9, hidden = false, done } = {}) {
+      body.queue.push({ x: colX(col), y: floor * STEP_Y, len, arc, hidden, done });
     }
 
     function burst(x, y, colors, count, power) {
@@ -454,11 +543,13 @@
       if (type === 'land') {
         const from = body.slide;
         move(event.col, event.row, {
-          time: from === 'ice' ? 0.13 : from === 'spring' ? 0.24 : 0.15,
-          arc: from === 'ice' ? 2 : from === 'spring' ? 14 : 9,
+          time: { ice: 0.13, beltL: 0.15, beltR: 0.15, spring: 0.24, warp: 0.22 }[from] || 0.15,
+          arc: { ice: 2, beltL: 3, beltR: 3, spring: 14, warp: 0 }[from] ?? 9,
+          hidden: from === 'warp',
           done: () => {
             sound();
-            const z = ZONES[zoneIndex(event.row)];
+            if (event.cell === 'warp' || event.cell === 'exit') burst(x, y + 12, ['#d3b8f5', '#fff8ec', '#8c5bb0'], 10, 60);
+            const z = ZONES[zoneOf(game, event.row)];
             for (let i = 0; i < 4; i++) {
               particles.push({
                 x: x + (Math.random() - 0.5) * 18, y: y + 2, vx: (Math.random() - 0.5) * 50, vy: 15 + Math.random() * 25,
@@ -473,7 +564,7 @@
         later(() => {
           sound();
           burst(x, y + 14, ['#ffcf3f', '#fff2b8'], 6, 50);
-          popup('+100원', x, y + 30, '#ffe066');
+          popup(`+${event.value * 100}원`, x, y + 30, '#ffe066');
         });
       } else if (type === 'key' || type === 'unlock') {
         later(() => {
@@ -490,7 +581,7 @@
         later(() => {
           sound();
           burst(x, y + 16, ['#e8402f', '#ffcf3f', '#fff8ec', '#46a69f'], 22, 90);
-          popup(`팁 ${(event.tip * 100).toLocaleString('ko-KR')}원`, x, y + 48, '#ffe066');
+          popup(event.tip ? `팁 ${(event.tip * 100).toLocaleString('ko-KR')}원` : '팁 없음', x, y + 48, event.tip ? '#ffe066' : '#ffc9b8');
         });
       } else if (type === 'stuck') {
         later(() => {
@@ -503,6 +594,26 @@
         body.slide = null;
         sound();
         move(event.col, event.row, { time: 0.32, arc: 0, done: () => popup('여기서 다시', x, y + 34, '#fff8ec') });
+      } else if (type === 'saved') {
+        opened = new Set([...opened].filter((k) => Number(k.split(',')[0]) <= event.back.row));
+        body.nextFace = game.facing;
+        move(event.col, event.row, { time: 0.18, arc: 6, done: sound });
+        body.slide = null;
+        move(event.back.col, event.back.row, {
+          time: 0.36, arc: 16, done: () => popup('살았다!', colX(event.back.col), event.back.row * STEP_Y + 34, '#7ff0a0'),
+        });
+      } else if (type === 'hint') {
+        sound();
+        popup('이쪽!', x, y + 34, '#7ff0a0');
+      } else if (type === 'pack') {
+        sound();
+        burst(x, y + 16, ['#e8402f', '#f6923a', '#ffcf3f'], 16, 70);
+        popup('따끈따끈', x, y + 34, '#ffc27a');
+      } else if (type === 'clear') {
+        later(() => {
+          sound();
+          for (let i = 0; i < 3; i++) burst(x + (i - 1) * 24, y + 30 + i * 8, ['#ffcf3f', '#7ff0a0', '#ff8a70', '#7fb6e6'], 14, 120);
+        });
       } else if (type === 'fall') {
         body.nextFace = game.facing;
         move(event.col, event.row, {
@@ -558,7 +669,7 @@
       const floor = Core.floorOf(game);
       const goal = game.status === 'over' ? floor * STEP_Y : body.moving ? body.moving.y : body.y;
       cam.y += (goal - cam.y) * (1 - Math.exp(-dt * 9));
-      altitude += (floor * RISE - altitude) * (1 - Math.exp(-dt * 3));
+      altitude += ((floor + base) * RISE - altitude) * (1 - Math.exp(-dt * 3));
       shake = Math.max(0, shake - dt);
       for (const p of particles) {
         p.age += dt;
@@ -584,7 +695,7 @@
     }
 
     function drawBackdrop() {
-      const lift = (cam.y * RISE * 12) / STEP_Y;
+      const lift = ((cam.y / STEP_Y) + base) * RISE * 12;
       const { stops, night } = skyAt(altitude);
       const bands = 26;
       const bh = Math.ceil(view.h / bands);
@@ -673,7 +784,7 @@
 
     function drawGround() {
       const y = sy(0) + 3;
-      if (y > view.h) return;
+      if (base || y > view.h) return;
       for (let gy = y + 6; gy < view.h; gy += stoneWall.height) drawTiled(stoneWall, gy, cam.x);
       g.fillStyle = INK;
       g.fillRect(0, y - 1, view.w, 8);
@@ -685,8 +796,8 @@
       g.drawImage(scooter, sx(-62), y - 18);
     }
 
-    /** 발판 한 층. sw: 지금 단단한 색(0 빨강, 1 파랑) */
-    function drawFloor(sec, r, sw, reached) {
+    /** 발판 한 층. sw: 지금 단단한 색(0 빨강, 1 파랑), p: 신호등 상태 */
+    function drawFloor(game, sec, r, { sw, p }, reached, hideBelow) {
       const floor = sec.base + r;
       const y = sy(floor * STEP_Y);
       if (y < -60 || y > view.h + 60) return;
@@ -697,9 +808,16 @@
         const { type } = cell;
         if (type === 'door') g.drawImage(reached ? doorOpen : doorShut, x - 14, y - 32);
         if (type === 'gate') g.drawImage(opened.has(`${floor},${col}`) ? gateOpen : gateShut, x - 12, y - 25);
-        const color = type === 'red' ? 0 : type === 'blue' ? 1 : -1;
-        if (color >= 0) g.drawImage(color === sw ? solid[type] : ghost[type], left, y - 1);
-        else g.drawImage(type === 'ice' ? iceTile : tiles[zoneIndex(floor)], left, y - 1);
+        const beat = calm.matches ? 0 : Math.floor(time * 8) % 4;
+        const paintKey = { red: 'red', blue: 'blue', sigA: 'sig', sigB: 'sig' }[type];
+        const under = floor === hideBelow && x === sx(body.x); // 지금 밟고 있는 발판은 꺼져도 단단하게 그린다
+        if (paintKey) g.drawImage(under || Core.solid(type, sw, p) ? solid[paintKey] : ghost[paintKey], left, y - 1);
+        else if (belts[type]) {
+          g.drawImage(belts[type][beat], left, y - 1);
+          g.drawImage(beltSign[type], x - 6, y - 15);
+        } else g.drawImage(type === 'ice' ? iceTile : tiles[zoneOf(game, floor)], left, y - 1);
+        if (type === 'warp') g.drawImage(portals[cell.pair].warp[beat], x - 10, y - 22);
+        if (type === 'exit') g.drawImage(portals[cell.pair].exit, x - 10, y - 22);
         if (type === 'spring') g.drawImage(spring, x - 7, y - 8);
         if (type === 'switch') g.drawImage(switchArt, x - 8, y - 6);
         const float = calm.matches ? 0 : Math.round(Math.sin(time * 4 + floor + col));
@@ -727,18 +845,40 @@
 
       const now = Core.section(game);
       const here = game.node.row;
+      const done = game.reason === 'clear';
+      const fogFrom = now.order === 'fog' ? now.base + here + Core.CONFIG.fogView : Infinity;
       for (let k = Math.min(game.sections.length - 1, game.at + 1); k >= Math.max(0, game.at - 1); k--) {
         const sec = game.sections[k];
         for (let r = sec.length; r >= 0; r--) {
-          if (preview && sec.base + r > 4) continue; // 첫 화면에서는 제목을 가리지 않게 아래층만
+          if (sec.base + r > fogFrom) continue;
+          if (preview && sec.base + r > 3) continue; // 첫 화면에서는 제목을 가리지 않게 아래층만
           const passed = k < game.at || (k === game.at && r < here);
           g.globalAlpha = passed ? 0.4 : 1;
-          drawFloor(sec, r, k === game.at ? game.node.sw : 0, k < game.at);
+          drawFloor(game, sec, r, k === game.at ? game.node : { sw: 0, p: 0 }, k < game.at || done, now.base + here);
         }
       }
       g.globalAlpha = 1;
 
       if (preview) return;
+      if (fogFrom < now.base + now.length) {
+        // 안개: 보이는 층 위를 뿌옇게 덮는다
+        const line = sy((fogFrom + 0.45) * STEP_Y);
+        for (let i = 0; i < 4; i++) {
+          g.globalAlpha = 0.3 + i * 0.18;
+          g.fillStyle = '#dfe6ea';
+          g.fillRect(sx(-edge) + 2, i === 3 ? 0 : line - 6 - i * 6, edge * 2 - 3, i === 3 ? Math.max(0, line - 24) : 6);
+        }
+        g.globalAlpha = 1;
+      }
+      if (game.hint > 0 && game.status === 'playing') {
+        const hop = calm.matches ? 0 : Math.round(Math.abs(Math.sin(time * 5)) * 3);
+        Core.hintPath(game).forEach((step, i) => {
+          g.globalAlpha = 1 - i * 0.22;
+          g.drawImage(pointer, sx(colX(step.col)) - 6, sy(step.row * STEP_Y) - 34 - hop);
+        });
+        g.globalAlpha = 1;
+      }
+      if (done || fogFrom < now.base + now.length) return;
       const doorY = sy((now.base + now.length) * STEP_Y);
       const bob = calm.matches ? 0 : Math.round(Math.sin(time * 5));
       g.drawImage(bubble, sx(colX(now.endCol)) - 12, doorY - 56 + bob);
@@ -750,7 +890,7 @@
       const img = character.frames[frame];
       const x = sx(body.x);
       const y = sy(body.y);
-      if (y > view.h + 60) return;
+      if (y > view.h + 60 || (body.moving && body.moving.hidden)) return;
       g.save();
       g.translate(x, y);
       if (body.spin) {
@@ -761,7 +901,7 @@
       g.scale(body.face, 1);
       g.drawImage(img, -FRAME.px - 8, -FRAME.py - 20);
       g.restore();
-      if (holding && body.mode !== 'fall') g.drawImage(keyArt, x - 6, y - (character.id === 'auntie' ? 40 : 34));
+      if (holding && body.mode !== 'fall') g.drawImage(keyArt, x - 6, y - (['auntie', 'penguin'].includes(character.id) ? 41 : 34));
     }
 
     function label(text, x, y, color, alpha) {
@@ -808,5 +948,5 @@
     };
   }
 
-  window.Render = { create, zoneIndex, ZONES, STEP_Y };
+  window.Render = { create, zoneIndex, zoneOf, ZONES, STEP_Y, samples };
 })();

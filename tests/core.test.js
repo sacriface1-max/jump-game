@@ -2,12 +2,12 @@ const test = require('node:test');
 const assert = require('node:assert/strict');
 const Core = require('../js/core.js');
 
-const { CONFIG } = Core;
-const START = { row: 0, col: 3, key: 0, sw: 0 };
+const { CONFIG, STAGES } = Core;
+const START = { row: 0, col: 3, key: 0, sw: 0, p: 0 };
 
 /** 글자로 그린 구간을 만든다. 맨 아래 줄이 출발(S), 맨 위 줄이 배달지(D) */
 function draw(...lines) {
-  const type = { S: 'start', o: 'plain', k: 'plain', '~': 'ice', '^': 'spring', '/': 'switch', R: 'red', B: 'blue', '#': 'gate', D: 'door' };
+  const type = { S: 'start', o: 'plain', k: 'plain', '~': 'ice', '^': 'spring', '/': 'switch', R: 'red', B: 'blue', '#': 'gate', D: 'door', '<': 'beltL', '>': 'beltR', a: 'sigA', b: 'sigB' };
   const rows = lines.reverse().map((line) => [...line].map((ch) => (type[ch] ? { type: type[ch], ...(ch === 'k' && { key: true }) } : null)));
   return {
     rows, length: rows.length - 1, base: 0, startCol: 3, endCol: rows.at(-1).findIndex(Boolean), memo: new Map(), limit: 20, n: 0,
@@ -181,4 +181,155 @@ test('배달하면 온도가 가득 차고, 뜨거울수록 팁이 크다', () =
     return e.tip;
   };
   assert.ok(tipAt(0.9) > tipAt(0.1));
+});
+
+/** 정답만 눌러 끝까지 간다 */
+function clear(stage, opt = {}) {
+  const g = Core.createGame(0, { mode: 'stage', stage, ...opt });
+  for (let i = 0; i < 500 && g.status !== 'over'; i++) Core.act(g, Core.solve(g));
+  return g;
+}
+
+test('지도 60코스는 모두 풀리고, 별 3개를 받을 수 있고, 매번 같은 길이다', () => {
+  for (let stage = 0; stage < STAGES; stage++) {
+    const g = clear(stage);
+    assert.equal(g.reason, 'clear', `${stage}`);
+    assert.equal(g.deliveries, Core.stageOrders(stage));
+    assert.deepEqual(Core.goals(g), [true, true, true]);
+    const again = Core.createGame(99, { mode: 'stage', stage });
+    assert.deepEqual(again.sections[0].rows.map((r) => r.map((c) => c && c.type)), g.sections[0].rows.map((r) => r.map((c) => c && c.type)));
+  }
+});
+
+test('지도 코스마다 정해진 장치가 정답이나 함정 길에 실제로 쓰인다', () => {
+  const need = { ice: ['ice'], key: ['gate'], switch: ['switch'], spring: ['spring'], belt: ['beltL', 'beltR'], warp: ['warp'], signal: ['sigA', 'sigB'] };
+  const met = new Set();
+  let ratio = 0;
+  let count = 0;
+  for (let stage = 0; stage < STAGES; stage++) {
+    for (const sec of clear(stage).sections) {
+      const q = Core.inspect(sec);
+      for (const d of sec.devices) assert.ok(need[d].some((t) => q.used.has(t)), `코스 ${stage}: ${d} 안 쓰임`);
+      if (sec.intro) met.add(sec.intro);
+      if (stage >= 10) {
+        ratio += q.ratio;
+        count += 1;
+      }
+    }
+  }
+  assert.equal(met.size, 7);
+  assert.ok(ratio / count > 0.75, `갈림길 비율 ${ratio / count}`);
+});
+
+test('컨베이어는 온 방향과 상관없이 화살표 쪽으로 보낸다', () => {
+  const s = draw('   D   ', '  o    ', ' o     ', '  < <  ', '   S   ');
+  assert.deepEqual([Core.leap(s, START, -1).node.row, Core.leap(s, START, -1).node.col], [2, 1]);
+  assert.equal(Core.leap(s, START, 1).fate, 'fall');
+});
+
+test('포털은 짝이 되는 위쪽 고리로 보낸다', () => {
+  const s = draw('   D   ', '    o  ', '   o   ', '  o    ', '   S   ');
+  s.rows[1][2] = { type: 'warp', pair: 0, to: { row: 3, col: 4 } };
+  s.rows[3][4] = { type: 'exit', pair: 0 };
+  const r = Core.leap(s, START, -1);
+  assert.equal(r.fate, 'ok');
+  assert.deepEqual([r.node.row, r.node.col], [3, 4]);
+});
+
+test('신호등 발판은 뛸 때마다 켜지고 꺼진다', () => {
+  const s = draw('   D   ', '  a b  ', ' a b   ', '  a b  ', '   S   ');
+  assert.equal(Core.leap(s, START, -1).fate, 'ok'); // 처음에는 a가 켜져 있다
+  assert.equal(Core.leap(s, START, 1).fate, 'fall');
+  const one = Core.leap(s, START, -1).node;
+  assert.equal(Core.leap(s, one, -1).fate, 'fall'); // 한 번 뛰면 b가 켜진다
+  const two = Core.leap(s, one, 1);
+  assert.equal(two.fate, 'ok');
+  assert.equal(Core.leap(s, two.node, -1).fate, 'ok');
+});
+
+test('특별 주문: 고르기 전에는 시간이 멈추고, 고른 조건대로 시간과 팁이 바뀐다', () => {
+  const upToOffer = () => {
+    const g = Core.createGame(5);
+    while (!g.offer) Core.act(g, Core.solve(g));
+    return g;
+  };
+  const finish = (g) => {
+    const at = g.at;
+    while (g.at === at) Core.act(g, Core.solve(g));
+    return g;
+  };
+  const plain = upToOffer();
+  Core.tick(plain, 50);
+  assert.equal(plain.gauge, 1);
+  const limit = Core.section(plain).limit;
+  assert.deepEqual(Core.act(plain, -1), [{ type: 'order', order: null }]);
+  const base = plain.coins;
+  finish(plain);
+
+  const rush = upToOffer();
+  rush.offer = 'rush';
+  Core.act(rush, 1);
+  assert.ok(Math.abs(Core.section(rush).limit - limit * 0.65) < 1e-9);
+  finish(rush);
+  assert.equal(rush.coins - base, (plain.coins - base - 10) + 20); // 온도 100% 팁 10개 -> 20개
+  assert.equal(rush.specials, 1);
+
+  const vip = upToOffer();
+  vip.offer = 'vip';
+  Core.act(vip, 1);
+  vip.slips = 1; // 한 번 막힌 상태
+  finish(vip);
+  assert.equal(vip.specials, 0);
+});
+
+test('같은 날의 오늘의 배달은 어떤 주문을 골라도 길이 같다', () => {
+  const route = (pick) => {
+    const g = Core.createGame(20261223, { mode: 'daily' });
+    while (g.at < 16) Core.act(g, g.offer ? pick : Core.solve(g));
+    return JSON.stringify(g.sections.map((s) => s.rows.map((r) => r.map((c) => c && c.type))));
+  };
+  assert.equal(route(-1), route(1));
+});
+
+test('캐릭터 능력: 고양이는 한 번 살아나고, 산신령은 덜 잃고, 이모는 천천히 식는다', () => {
+  const cat = gameOn(draw('  D    ', ' o     ', '  o    ', '   S   '));
+  cat.lives = 1;
+  assert.equal(Core.act(cat, 1).at(-1).type, 'saved');
+  assert.equal(cat.status, 'playing');
+  assert.equal(cat.node.row, 0);
+  assert.equal(Core.act(cat, 1).at(-1).type, 'fall');
+
+  const spirit = gameOn(draw('D      ', ' o     ', 'o      ', ' o   o ', '  o o  ', '   S   '));
+  spirit.perk = { slip: 0.5 };
+  Core.act(spirit, 1);
+  Core.act(spirit, 1);
+  Core.tick(spirit, CONFIG.stuckPause + 0.01);
+  assert.ok(Math.abs(spirit.gauge - (1 - CONFIG.rewindCost / 2)) < 1e-9);
+
+  const cooled = (perk) => {
+    const g = Core.createGame(1, { perk });
+    Core.act(g, Core.solve(g));
+    Core.tick(g, 5);
+    return 1 - g.gauge;
+  };
+  assert.ok(Math.abs(cooled({ cool: 0.88 }) / cooled({}) - 0.88) < 1e-9);
+});
+
+test('준비물: 지도는 맞는 길만 알려 주고, 보온팩은 식었을 때만 쓸 수 있다', () => {
+  const g = Core.createGame(4);
+  assert.deepEqual(Core.useItem(g, 'hint'), []); // 시작 전에는 못 쓴다
+  Core.act(g, Core.solve(g));
+  assert.equal(Core.useItem(g, 'hint')[0].type, 'hint');
+  assert.deepEqual(Core.useItem(g, 'hint'), []); // 겹쳐 쓰기 방지
+  const path = Core.hintPath(g);
+  assert.equal(path.length, CONFIG.hintSteps);
+  for (const step of path) {
+    const land = Core.act(g, step.dir).find((e) => e.type === 'land');
+    assert.deepEqual([land.row, land.col], [step.row, step.col]);
+  }
+  assert.equal(g.hint, 0);
+  assert.deepEqual(Core.useItem(g, 'pack'), []);
+  g.gauge = 0.3;
+  Core.useItem(g, 'pack');
+  assert.ok(Math.abs(g.gauge - 0.7) < 1e-9);
 });

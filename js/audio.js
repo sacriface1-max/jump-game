@@ -9,7 +9,8 @@
   let out = null;
   let muted = false;
 
-  function unlock() {
+  /** 브라우저는 사용자가 처음 누른 뒤에야 소리를 허용하므로, 입력이 있을 때마다 부른다 */
+  function wake() {
     try {
       if (!ctx) {
         const AC = window.AudioContext || window.webkitAudioContext;
@@ -43,7 +44,8 @@
   const note = (semi) => 392 * Math.pow(2, semi / 12);
 
   window.Sound = {
-    unlock,
+    wake,
+    get ready() { return !!ctx && ctx.state === 'running'; },
     setMuted(value) { muted = value; },
     step(n, zone) {
       tone(note(SCALE[TUNE[n % TUNE.length]] + (zone % 3) * 2), { len: 0.1, vol: 0.1 });
@@ -59,6 +61,14 @@
     toggle(sw) { tone(sw ? 330 : 494, { len: 0.09, vol: 0.13, to: sw ? 494 : 330 }); },
     stuck() { [3, 0].forEach((s, i) => tone(note(s) / 2, { at: i * 0.14, len: 0.16, vol: 0.14 })); },
     rewind() { tone(300, { type: 'triangle', len: 0.3, vol: 0.16, to: 700 }); },
+    warp() { tone(900, { type: 'triangle', len: 0.2, vol: 0.18, to: 300 }); },
+    belt() { [0, 1, 2].forEach((i) => tone(260 + i * 60, { at: i * 0.035, len: 0.04, vol: 0.1 })); },
+    saved() { tone(300, { len: 0.12, vol: 0.13, to: 900 }); tone(900, { at: 0.12, len: 0.16, vol: 0.1, to: 1200 }); },
+    hint() { [7, 12].forEach((s, i) => tone(note(s), { at: i * 0.08, len: 0.14, vol: 0.1 })); },
+    pack() { tone(220, { type: 'triangle', len: 0.35, vol: 0.2, to: 660 }); },
+    offer() { [12, 9, 12].forEach((s, i) => tone(note(s), { at: i * 0.09, len: 0.1, vol: 0.09 })); },
+    star(i) { tone(note(12 + i * 4), { len: 0.22, vol: 0.12 }); },
+    clear() { [0, 4, 7, 12, 16, 19].forEach((s, i) => tone(note(s), { at: 0.25 + i * 0.08, len: 0.22, vol: 0.11 })); },
     coin() {
       tone(1175, { len: 0.06, vol: 0.09 });
       tone(1568, { at: 0.06, len: 0.16, vol: 0.09 });

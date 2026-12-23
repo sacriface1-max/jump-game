@@ -180,6 +180,105 @@
     ],
   };
 
+  const penguin = {
+    body: [
+      '................',
+      '....kkkkkkk.....',
+      '...kBBBBBBBk....',
+      '..kBbBBBBBBBk...',
+      '..kBBwwBBwwBk...',
+      '..kBwkwwwkwwk...',
+      '..kBwkwoowkwk...',
+      '..kBwwooooowk...',
+      '..kBBwwwoowwk...',
+      '..kkrrrrrrrkk...',
+      '.kBBrRrrrrrBBk..',
+      '.kBBwwwwwrrBBk..',
+      '.kBBwwwwwrRwBk..',
+      '.kBkwwwwwwwwkk..',
+      '..kkwwwwwwwWk...',
+      '...kwwwwwwWWk...',
+    ],
+    idle: [
+      '...kWwwwwWWk....',
+      '....kkkkkkkk....',
+      '...koookoook....',
+      '...kkkkkkkkk....',
+    ],
+    step: [
+      '...kWwwwwWWk....',
+      '...kkkkkkkkk....',
+      '..koook..koook..',
+      '..kkkkk..kkkkk..',
+    ],
+  };
+
+  const ninja = {
+    body: [
+      '....kkkkkkk.....',
+      '...kvVVVVVVk....',
+      '..kvVVVVVVVVk...',
+      '..kVVVVVVVVVk...',
+      'kkkrrrrrrrrrk...',
+      'rRkRRRRRRRRRk...',
+      'kRrksssssssk....',
+      '.rkVsskssksk....',
+      '.kkVsskssksk....',
+      '..kVVVVVVVVk....',
+      '...kVVVVVVk.....',
+      '..kkVVvVVVkk....',
+      '..kVVVvvVVVVk...',
+      '..kVVVVvvVssk...',
+      '..krrrrrrrrkk...',
+      '..kVVVVVVVVk....',
+    ],
+    idle: [
+      '...kVVkkVVk.....',
+      '...kVVkkVVk.....',
+      '...khhhkhhhk....',
+      '...kkkkkkkkk....',
+    ],
+    step: [
+      '..kVVVkVVVVk....',
+      '.kVVkk..kVVVk...',
+      '.khhk....khhhk..',
+      '.kkkk....kkkkk..',
+    ],
+  };
+
+  const astro = {
+    body: [
+      '....kkkkkkk.....',
+      '..kkwwwwwwwkk...',
+      '.kwwwwwwwwwwwk..',
+      '.kwwkkkkkkkkkk..',
+      '.kwkBtBBBBBBBk..',
+      '.kwktBssssssBk..',
+      '.kWkBsskssksBk..',
+      '.kWkBsskssksBk..',
+      '.kWkBBssssssBk..',
+      '.kWWkkkkkkkkk...',
+      '..kkWWWWWWWk....',
+      '..kwkkkkkkkk....',
+      '..kwwwwrrwwwk...',
+      '..kWwwwbbwwwk...',
+      '..kooooooookk...',
+      '..kwwwwwwwwk....',
+    ],
+    idle: [
+      '...kwwkkwwk.....',
+      '...kWWkkWWk.....',
+      '...koookoook....',
+      '...kkkkkkkkk....',
+    ],
+    step: [
+      '..kwwwkwwwwk....',
+      '.kWWkk..kwwwk...',
+      '.kook....koook..',
+      '.kkkk....kkkkk..',
+    ],
+  };
+
   // ---- 들고 다니는 물건. x, y는 몸통 왼쪽 위 기준 위치 ----
   const BOX = [
     '...kkkkk...',
@@ -238,13 +337,27 @@
     '..k...',
   ];
 
-  const CHARACTERS = [
-    { id: 'rider', name: '신입 배달원', price: 0, art: rider, item: { art: BOX, x: -6, y: 8, back: true } },
-    { id: 'auntie', name: '쟁반 이모', price: 100, art: auntie, item: { art: TRAY, x: -2, y: -7, back: false } },
-    { id: 'cat', name: '골목 고양이', price: 250, art: cat, item: { art: BUNDLE, x: -5, y: 7, back: true } },
-    { id: 'robot', name: '배달 로봇', price: 500, art: robot, item: null },
-    { id: 'spirit', name: '뒷산 산신령', price: 1000, art: spirit, item: { art: STAFF, x: 11, y: 1, back: false } },
+  const TANK = [
+    '.kkkkk.',
+    'kGgggGk',
+    'kGgggGk',
+    'krrrrrk',
+    'kGgggGk',
+    'kGgggGk',
+    '.kkkkk.',
   ];
+
+  // 이름, 가격, 능력은 content.js에 있다
+  const LOOKS = {
+    rider: { art: rider, item: { art: BOX, x: -6, y: 8, back: true } },
+    auntie: { art: auntie, item: { art: TRAY, x: -2, y: -7, back: false } },
+    penguin: { art: penguin, item: { art: TRAY, x: -1, y: -6, back: false } },
+    cat: { art: cat, item: { art: BUNDLE, x: -5, y: 7, back: true } },
+    ninja: { art: ninja, item: { art: BUNDLE, x: -6, y: 8, back: true } },
+    robot: { art: robot, item: null },
+    spirit: { art: spirit, item: { art: STAFF, x: 11, y: 1, back: false } },
+    astro: { art: astro, item: { art: TANK, x: -3, y: 10, back: true } },
+  };
 
   // ---- 음식 아이콘 (16x14) ----
   const FOOD_ART = {
@@ -328,10 +441,91 @@
       '.....kyk........',
       '......k.........',
     ].map((r) => r.replace('K', 'k')),
+    kimbap: [
+      '................',
+      '................',
+      '...kkkk..kkkk...',
+      '..kEEEEkkEEEEk..',
+      '.kEwwwwEEwwwwEk.',
+      '.kEwyrwEEwyrwEk.',
+      '.kEweowEEweowEk.',
+      '.kEwwwwEEwwwwEk.',
+      '..kEEEEkkEEEEk..',
+      'kkkkkkkkkkkkkkkk',
+      'kwwwwwwwwwwwwwWk',
+      '.kWWWWWWWWWWWWk.',
+      '..kkkkkkkkkkkk..',
+      '................',
+    ],
+    mandu: [
+      '................',
+      '.....g...g......',
+      '....g...g.......',
+      '....kkkkkkkk....',
+      '..kkwwwwwwwwkk..',
+      '.kwwWwWwwWwWwwk.',
+      'kwwwwWwWWwWwwwwk',
+      'kwWwwwwwwwwwwWwk',
+      'kWwwwwwwwwwwwwWk',
+      '.kkWWWWWWWWWWkk.',
+      'kkkkkkkkkkkkkkkk',
+      'knOnOnOnOnOnOnNk',
+      'kNnNnNnNnNnNnNNk',
+      '.kkkkkkkkkkkkkk.',
+    ],
+    burger: [
+      '................',
+      '....kkkkkkkk....',
+      '..kkooooooookk..',
+      '.koowoowoowoook.',
+      '.kooooooooooook.',
+      'kkkkkkkkkkkkkkkk',
+      'keewweeewweeewek',
+      '.kyyrryyrryyrrk.',
+      'kNNNNNNNNNNNNNNk',
+      'kkkkkkkkkkkkkkkk',
+      '.koooooooooooOk.',
+      '..kOOOOOOOOOOk..',
+      '...kkkkkkkkkk...',
+      '................',
+    ],
+    bungeo: [
+      '................',
+      '................',
+      '....kkkkkk...kk.',
+      '..kkooooookkkok.',
+      '.kooOoOoOoookook',
+      'koookoOoOoOooOok',
+      'kooooooOoOoOoook',
+      'koooooOoOoOooOok',
+      '.kooOoOoOoookook',
+      '..kkoooooookkkok',
+      '....kkkkkkk..kk.',
+      '................',
+      '................',
+      '................',
+    ],
+    ramyun: [
+      '...g...g...g....',
+      '....g...g...g...',
+      '...g...g...g....',
+      '..kkkkkkkkkkkk..',
+      '.koyoyoyyoyoyok.',
+      'koyyowwyoyeyyoyk',
+      'kkkkkkkkkkkkkkkk',
+      'kyYYYYYYYYYYYYyk',
+      'kkyYYYYYYYYYYykk',
+      '.kyyYYYYYYYYyyk.',
+      '.kYyyyyyyyyyyYk.',
+      '..kYYYYYYYYYYk..',
+      '...kkkkkkkkkk...',
+      '................',
+    ],
   };
 
   const FOOD_NAMES = {
     jjajang: '짜장면', chicken: '치킨', tteokbokki: '떡볶이', gukbap: '국밥', pizza: '피자',
+    kimbap: '김밥', mandu: '만두', burger: '햄버거', bungeo: '붕어빵', ramyun: '라면',
   };
 
   const COIN = [
@@ -384,6 +578,31 @@
     '.kRRRRRRBBBBBBk.',
     'kkkkkkkkkkkkkkkk',
     'kggggggggggggggk',
+  ];
+
+  const MAP = [
+    'kkkk.kkkkkkkkk',
+    'kwwwkwwwwkWWWk',
+    'kwewkwwrwkwWWk',
+    'kwewkwrrrkwwWk',
+    'kweekwwrwkwwWk',
+    'kwwekwewwkewWk',
+    'kwwekwewwkewWk',
+    'kwweeeewwkeeWk',
+    'kwwwkwwwwkWWWk',
+    'kkkk.kkkkkkkkk',
+  ];
+  const PACK = [
+    '.kkkkkkkkkk.',
+    'krrrrrrrrrRk',
+    'krrrryrrrrRk',
+    'krrryyrrrrRk',
+    'krryyyyrrrRk',
+    'krryywyyrrRk',
+    'krryywwyrrRk',
+    'krrryyyrrrRk',
+    'krrrrrrrrrRk',
+    '.kkkkkkkkkk.',
   ];
 
   const SCOOTER = [
@@ -460,10 +679,12 @@
     return c;
   }
 
-  const characters = CHARACTERS.map((ch) => ({
+  const characters = window.Content.CHARACTERS.map((info) => ({ ...info, ...LOOKS[info.id] })).map((ch) => ({
     id: ch.id,
     name: ch.name,
     price: ch.price,
+    perk: ch.perk,
+    text: ch.text,
     frames: {
       idle: compose(ch, 'idle'),
       step: compose(ch, 'step'),
@@ -478,6 +699,6 @@
   }
 
   window.Sprites = {
-    PALETTE, FRAME, characters, foods, coin: paint(COIN), key: paint(KEY), lock: paint(LOCK), spring: paint(SPRING), switch: paint(SWITCH), scooter: paint(SCOOTER), paint,
+    PALETTE, FRAME, characters, foods, coin: paint(COIN), key: paint(KEY), lock: paint(LOCK), spring: paint(SPRING), switch: paint(SWITCH), map: paint(MAP), pack: paint(PACK), scooter: paint(SCOOTER), paint,
   };
 })();

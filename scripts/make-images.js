@@ -126,7 +126,7 @@ function drawIcon({ n, scale, layers, size }) {
   // 가로 홍보 이미지: 게임 장면을 1/3 크기로 찍어 3배로 확대하고 제목을 얹는다
   const feature = async () => {
     const page = await open({ width: 342, height: 167 }, 1, seed({}));
-    await page.evaluate(() => { document.getElementById('start').click(); });
+    await page.evaluate(() => StairGame.play({ mode: 'endless' }));
     const scene = await page.evaluate(async () => {
       for (let i = 0; i < 10; i++) {
         const id = Core.solve(StairGame.state) < 0 ? 'pad-left' : 'pad-right';
@@ -145,42 +145,42 @@ function drawIcon({ n, scale, layers, size }) {
     await art.screenshot({ path: `${store}/feature-1024x500.png` });
   };
 
-  // 실제로 플레이해서 찍는다. 정답을 눌러 구간 n의 시작에서 extra층 더 오른 순간.
-  const shot = async (name, n, extra, save0, after) => {
+  // 실제로 플레이해서 찍는다. 정답을 hops번 누른 순간. at이 있으면 그 구간까지는 빠르게 지나간다.
+  const shot = async (name, save0, play, after) => {
     const page = await open({ width: 360, height: 640 }, 3, save0);
-    if (n !== null) {
-      await page.tap('#start');
-      await page.evaluate(async ([want, more]) => {
+    if (play) {
+      await page.evaluate(async ({ mode, stage = 0, at = 0, hops = 0, offer = false }) => {
+        StairGame.play({ mode, stage });
         const g = StairGame.state;
         const hop = async (wait) => {
           const id = Core.solve(g) < 0 ? 'pad-left' : 'pad-right';
           document.getElementById(id).dispatchEvent(new PointerEvent('pointerdown', { bubbles: true, cancelable: true }));
-          await new Promise((r) => setTimeout(r, wait));
+          await new Promise((r) => setTimeout(r, g.offer && !offer ? 700 : wait));
         };
-        while (g.at < want) await hop(5);
-        await new Promise((r) => setTimeout(r, 1500));
-        for (let i = 0; i < more; i++) await hop(320);
-      }, [n, extra]);
+        while (g.at < at) await hop(5);
+        while (offer && !g.offer) await hop(5);
+        if (at || offer) await new Promise((r) => setTimeout(r, 1500));
+        for (let i = 0; i < hops && g.status !== 'over'; i++) await hop(280);
+      }, play);
     }
     if (after) await after(page);
-    await page.waitForTimeout(500);
+    await page.waitForTimeout(play ? 500 : 1700); // 첫 화면 알림이 사라진 뒤
     await page.screenshot({ path: `${store}/phone-${name}.png` });
   };
-  const all = ['rider', 'auntie', 'cat', 'robot', 'spirit'];
-  const pick = (id) => seed({ owned: all, pick: id, bestFloor: 87, coins: 86 });
+  const all = ['rider', 'auntie', 'penguin', 'cat', 'ninja', 'robot', 'spirit', 'astro'];
+  const stars = [7, 7, 3, 7, 7, 1, 7, 7, 3, 7, 7, 7, 3, 7, 1, 3, 7];
+  const pick = (id) => seed({ owned: all, pick: id, bestFloor: 87, coins: 86, stars });
 
   await Promise.all([
     icons(), feature(),
-    shot('1-title', null, 0, seed({})),
-    shot('2-village', 1, 1, pick('rider')),
-    shot('3-key', 4, 2, pick('auntie')),
-    shot('4-switch', 8, 2, pick('cat')),
-    shot('5-clouds', 14, 2, pick('robot')),
-    shot('6-space', 21, 2, pick('spirit')),
-    shot('7-receipt', 5, 0, seed({ bestFloor: 21, coins: 20 }), async (page) => {
-      await page.evaluate(() => { StairGame.state.hold = false; StairGame.state.gauge = 0.001; });
-      await page.waitForTimeout(2200);
-    }),
+    shot('1-title', pick('rider')),
+    shot('2-map', pick('rider'), null, (page) => page.tap('#start')),
+    shot('3-key', pick('auntie'), { mode: 'stage', stage: 12, hops: 1 }),
+    shot('4-switch', pick('cat'), { mode: 'stage', stage: 22, hops: 2 }),
+    shot('5-portal', pick('ninja'), { mode: 'stage', stage: 43, hops: 2 }),
+    shot('6-signal', pick('astro'), { mode: 'stage', stage: 52, hops: 2 }),
+    shot('7-order', pick('penguin'), { mode: 'endless', offer: true }),
+    shot('8-clear', pick('rider'), { mode: 'stage', stage: 17, hops: 60 }, (page) => page.waitForTimeout(2400)),
   ]);
   await browser.close();
 })();
