@@ -1,0 +1,96 @@
+<!DOCTYPE html>
+<html lang="ko">
+<head>
+<meta charset="utf-8">
+<meta name="viewport" content="width=device-width, initial-scale=1">
+<title>식기 전에</title>
+<meta name="claude:search" content="식기 전에: 끝없는 계단을 오르는 도트 그래픽 배달 게임(endless stair-climbing arcade game). 오르기와 방향 전환 두 버튼으로 계단을 오르고, 음식 온도 게이지가 다 떨어지기 전에 배달지에 도착한다. 노을 진 산비탈 마을에서 밤하늘과 우주까지 배경이 바뀌며, 모은 팁으로 캐릭터를 채용한다.">
+<meta name="description" content="음식이 식기 전에 끝없는 계단을 오르는 배달 게임">
+<meta name="theme-color" content="#3f86b5">
+<link rel="stylesheet" href="css/style.css">
+</head>
+<body data-screen="title">
+
+<canvas id="scene" role="img" aria-label="계단을 오르는 배달원"></canvas>
+
+<header class="hud" aria-live="off">
+  <button class="icon" id="pause" type="button" aria-label="일시정지">
+    <svg viewBox="0 0 8 8" aria-hidden="true"><path d="M1 1h2v6H1zM5 1h2v6H5z"/></svg>
+  </button>
+  <output id="steps" aria-label="오른 계단">0</output>
+  <div class="purse"><img id="coin-icon" alt="팁"><span id="tips">0</span></div>
+  <div class="heat">
+    <img id="food-icon" alt="">
+    <div class="bar" role="meter" aria-label="음식 온도" aria-valuemin="0" aria-valuemax="100" id="heat-meter"><i id="heat-fill"></i></div>
+  </div>
+  <p id="order"></p>
+</header>
+
+<p class="toast" id="toast" role="status"></p>
+
+<main class="title" id="title">
+  <button class="icon" id="mute" type="button" aria-pressed="false" aria-label="소리 끄기">
+    <svg viewBox="0 0 10 8" aria-hidden="true"><path d="M0 3h2V2h1V1h1v6H3V6H2V5H0z"/><path class="wave" d="M6 2h1v4H6zM8 1h1v6H8z"/><path class="cross" d="M6 2h1v1h1v1H7v1H6V4H5V3h1zM8 2h1v1H8zM8 5h1v1H8zM6 5h1v1H6z"/></svg>
+  </button>
+  <div class="sign">
+    <h1>식기 전에</h1>
+    <p>뜨거울 때 배달할수록 팁이 커집니다</p>
+  </div>
+  <div class="counter">
+    <div class="picker">
+      <button class="icon" id="prev" type="button" aria-label="이전 캐릭터"><svg viewBox="0 0 8 8" aria-hidden="true"><path d="M5 0h1v8H5V7H4V6H3V5H2V3h1V2h1V1h1z"/></svg></button>
+      <p id="who" aria-live="polite"></p>
+      <button class="icon" id="next" type="button" aria-label="다음 캐릭터"><svg viewBox="0 0 8 8" aria-hidden="true"><path d="M3 0H2v8h1V7h1V6h1V5h1V3H5V2H4V1H3z"/></svg></button>
+    </div>
+    <button class="big" id="start" type="button">배달 시작</button>
+    <dl class="wallet">
+      <div><dt>최고 기록</dt><dd id="best">0칸</dd></div>
+      <div><dt>모은 팁</dt><dd id="saved">0원</dd></div>
+    </dl>
+  </div>
+</main>
+
+<div class="pads" id="pads">
+  <button class="pad turn" id="pad-turn" type="button">
+    <svg viewBox="0 0 16 12" aria-hidden="true"><path d="M5 0h1v2h6v1h1v1h1v5h-1v1h-1v1H6V9h5V8h1V5h-1V4H6v2H5V5H4V4H3V2h1V1h1z"/></svg>
+    <b>방향 전환</b><kbd>←</kbd>
+  </button>
+  <button class="pad climb" id="pad-climb" type="button">
+    <svg viewBox="0 0 16 12" aria-hidden="true"><path d="M1 9h4V6h4V3h4V1h2v4h-4v3H7v3H1z"/></svg>
+    <b>오르기</b><kbd>→</kbd>
+  </button>
+</div>
+
+<section class="overlay" id="paused" aria-label="일시정지">
+  <div class="slip">
+    <h2>잠깐 쉬는 중</h2>
+    <button class="big" id="resume" type="button">이어서 배달</button>
+    <button class="plain" id="quit" type="button">처음 화면</button>
+  </div>
+</section>
+
+<section class="overlay" id="over" aria-label="배달 결과">
+  <div class="slip receipt">
+    <h2>배달 영수증</h2>
+    <p id="reason"></p>
+    <p class="score"><strong id="r-steps">0</strong>칸</p>
+    <span class="stamp" id="stamp">신기록</span>
+    <dl>
+      <div><dt>최고 기록</dt><dd id="r-best"></dd></div>
+      <div><dt>배달 완료</dt><dd id="r-orders"></dd></div>
+      <div><dt>이번 팁</dt><dd id="r-tips"></dd></div>
+      <div class="sum"><dt>모은 팁</dt><dd id="r-saved"></dd></div>
+    </dl>
+    <p id="goal"></p>
+    <button class="big" id="retry" type="button">다시 배달</button>
+    <button class="plain" id="home" type="button">처음 화면</button>
+  </div>
+</section>
+
+<script src="js/core.js"></script>
+<script src="js/sprites.js"></script>
+<script src="js/render.js"></script>
+<script src="js/audio.js"></script>
+<script src="js/main.js"></script>
+</body>
+</html>
