@@ -459,14 +459,29 @@ body[data-screen="quests"] #quests,
 body[data-screen="over"] #over { display: grid; }
 
 /* 가로로 눕힌 폰 */
-@media (max-height: 520px) {
+/* 짧은 세로 화면: 메신저 안에서 열린 브라우저 등 */
+@media (max-height: 545px) and (max-width: 559px) {
+  h1 { font-size: clamp(44px, 15vw, 64px); }
+  .sign p { display: none; }
+  .counter { gap: 8px; }
+  #start { min-height: 60px; }
+  body[data-screen="title"] .toast { top: calc(150px + var(--top)); }
+}
+
+/* 가로로 눕힌 폰 */
+@media (max-height: 520px) and (min-width: 560px) {
   .title { flex-direction: row; align-items: end; gap: 24px; }
-  .sign { margin: 0; align-self: start; text-align: left; }
+  .sign { margin: 56px 0 0; align-self: start; text-align: left; }
   h1 { font-size: clamp(40px, 9vw, 72px); }
   .sign p { margin-top: 12px; }
   .counter { max-width: 300px; }
   .pads { max-width: none; justify-content: space-between; grid-template-columns: 210px 60px 210px; }
   .kit { grid-column: 2; }
+}
+
+@media (max-height: 545px) {
+  .pad { gap: 4px; }
+  .pad svg { width: 30px; }
 }
 
 @media (prefers-reduced-motion: reduce) {
